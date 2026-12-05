@@ -89,9 +89,7 @@ line-ending mismatch between the working copy and the files Git stored. After
 the fix none disagreed, and all 28 files fetched from the live site matched
 their committed fingerprints (SHA-256 hashes). It is one task, not a measured improvement. The
 [case study](https://sternone.net/case-studies/epistemic-skills/#walkthrough)
-walks through it, and `python scripts/replay_manifest_case.py`, run in a full
-clone of the [showcase repository](https://github.com/ZMS-Labs/showcase),
-replays the 14 and the 0 with only Python and Git.
+walks through it.
 
 ## Five-minute start
 
