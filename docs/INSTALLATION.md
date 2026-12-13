@@ -2,15 +2,15 @@
 
 ## Choose a version
 
-**For a published install**, use the [v7.3.0 release](https://github.com/ZMS-Labs/epistemic-skills/releases/tag/v7.3.0)
-and its [pinned host instructions](https://github.com/ZMS-Labs/epistemic-skills/blob/v7.3.0/docs/INSTALLATION.md).
-The [publication receipt](https://github.com/ZMS-Labs/epistemic-skills/releases/download/v7.3.0/publication-receipt.json)
-records that release. Its preparation notes predate publication.
+Install from the [v8.0.0 release](https://github.com/ZMS-Labs/epistemic-skills/releases/tag/v8.0.0).
+Check the [publication receipt](https://github.com/ZMS-Labs/epistemic-skills/releases/download/v8.0.0/publication-receipt.json)
+against the annotated tag and the [checksums](https://github.com/ZMS-Labs/epistemic-skills/releases/download/v8.0.0/SHA256SUMS)
+before using a download. The [release notes](release/RELEASE-8.0.0.md)
+cover migration, new evaluation contracts and host verification limits.
 
-**For the 8.0.0 candidate**, review the checkout locally. The version in the
-manifests and Kimi's proposed tag describe the intended package. Only a published
-Release with its annotated tag and matching receipts establishes availability.
-See the [release notes](release/RELEASE-8.0.0.md) for migration and verification limits.
+For rollback, keep the [7.3.0 package](https://github.com/ZMS-Labs/epistemic-skills/releases/tag/v7.3.0)
+and its [installation instructions](https://github.com/ZMS-Labs/epistemic-skills/blob/v7.3.0/docs/INSTALLATION.md).
+Keep a compatible reader for mission histories that use 8.0 retirements.
 
 ## Try the 8.0.0 source without installing it
 
@@ -114,9 +114,9 @@ active copies. Preserve newer work before restoring the intended earlier
 roles and settings. Check for duplicate declarations, start a new task
 and verify resolution again. Keep newer mission histories intact.
 
-## Installation commands for v8.0.0 after publication
+## Installation commands for v8.0.0
 
-Use the commands below **only after verifying publication** of `v8.0.0`.
+Choose one installation method for each host.
 The [v7 host observations](release/v7-host-coverage.md) apply to their recorded
 versions. Review the [host checklist](handbook/pages/Installation-and-Harness-Compatibility.md)
 when qualifying a new installation.

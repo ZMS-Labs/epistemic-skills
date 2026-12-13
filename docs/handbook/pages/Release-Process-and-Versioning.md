@@ -2,7 +2,7 @@
 
 # Follow the identity from source to publication
 
-This handbook targets the [8.0.0 source](../../release/RELEASE-8.0.0.md). Before relying on a release, verify its annotated tag, the source revision it points to, the reviewer’s decision on that revision and the attached checksums. The [release list](https://github.com/ZMS-Labs/epistemic-skills/releases) shows what has actually been published. A version printed in a manifest cannot establish publication.
+This handbook targets the [8.0.0 release notes](../../release/RELEASE-8.0.0.md). Before relying on a release, verify its annotated tag, the source revision it points to, the reviewer’s decision on that revision and the attached checksums. The [release list](https://github.com/ZMS-Labs/epistemic-skills/releases) shows what has actually been published. A version printed in a manifest cannot establish publication.
 
 ```mermaid
 flowchart LR
@@ -11,6 +11,12 @@ flowchart LR
     T --> R["Release + verified bundles"]
     R --> W["Published handbook verification"]
 ```
+
+### Check v8.0.0
+
+1. Compare the [annotated tag](https://github.com/ZMS-Labs/epistemic-skills/tree/v8.0.0) with the commit in the [publication receipt](https://github.com/ZMS-Labs/epistemic-skills/releases/download/v8.0.0/publication-receipt.json).
+2. Read the [checks](https://github.com/ZMS-Labs/epistemic-skills/releases/download/v8.0.0/exact-gates.json) and [review](https://github.com/ZMS-Labs/epistemic-skills/releases/download/v8.0.0/designated-review.json) for that commit. The implementing agent also reviewed this release. No fresh behavior comparison was run.
+3. Verify the [checksums](https://github.com/ZMS-Labs/epistemic-skills/releases/download/v8.0.0/SHA256SUMS) for the [downloads](https://github.com/ZMS-Labs/epistemic-skills/releases/tag/v8.0.0) and check which files the host actually loads.
 
 ### Worked example from the published v7.3.0 release
 

@@ -29,7 +29,7 @@ suite would lose as well as what a larger suite could gain.
 | D2. What can the old results support? | D1 | Compare the raw responses with the current scorers. E6 changed its answer key, E11 crashed, and Recon dropped a question cap. Keep each original report, label every replay, and disclose changed or unbound instructions under the [evidence policy](../policy/EVIDENCE-POLICY.md). | New, preregistered runs bind to the candidate. |
 | D3. Which failures should change the product? | D2 | Separate instruction ambiguity, reporting errors and bad answer keys. Preserve [E3](../evidence-program/E3-PIN-DISPOSITION-2026-10-25.md) as scored. [PR #283](https://github.com/ZMS-Labs/epistemic-skills/pull/283) reports the owner's choice of a revised scenario. This candidate retains the original. | The revised scenario lands, the owner changes direction or a new observation distinguishes competing answers. |
 | D4. What makes the example credible? | D1 | Run a fresh consumer after each edit. The [README scenario](../../README.md#see-it-in-use) requires an ineffective edit, an observed effect and a persistence check. | The consumer can report success without reading the loaded state. |
-| D5. What belongs in a release? | D1, D2 | Compare source, generated ZIPs and their indexes. Keep local run data out. Reserve public release, wiki changes and installed-skill replacement for a separately authorized promotion under [RELEASING](../../RELEASING.md). | Any byte of the candidate changes, or publication is authorized. |
+| D5. What belongs in a release? | D1, D2 | Compare source, generated ZIPs and their indexes. Keep local run data out. Publish the package and handbook under the [release procedure](../../RELEASING.md). Leave user installations untouched. | Any byte of the candidate changes, or publication is authorized. |
 | D6. What earns its place? | D1, D2, D3 | Shorten discovery, share observations, move scope checks earlier and repair false passes. Preserve access to the distinct decisions in the assessment. | Inspect omitted protections, natural discovery misses, unnecessary stops and cost per correct outcome before a structural change. |
 
 | Parallel work and owner | Depends on | Observable exit test | Replan if reversed |
@@ -50,7 +50,12 @@ suite would lose as well as what a larger suite could gain.
    [release procedure](../../RELEASING.md) governs exact-commit verification,
    review, publication receipts and rollback. A local check cannot clear
    those gates.
-3. **Run the release sweep.** The evaluation owner preregisters fresh
+3. **Qualify any new claim about trigger behavior.** The original plan
+   called for a fresh suite sweep. The 8.0.0 release limits its claims to
+   [Tier 0](../policy/EVIDENCE-POLICY.md) and the stated host observations.
+   The sweep remains outstanding. It is required before claiming the suite
+   selects methods correctly at this revision. For that claim, the
+   evaluation owner preregisters fresh
    subjects, instrument hashes and unexposed cases before dispatch, following
    the [dispatch contract](../policy/LIVE-EPOCH-DISPATCH-CONTRACT.md).
    Prioritize E6, E11 and changed trigger surfaces, then cover the suite

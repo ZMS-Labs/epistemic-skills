@@ -35,14 +35,15 @@ shows one recorded use.
 [![Checks](https://github.com/ZMS-Labs/epistemic-skills/actions/workflows/epistemic-flexibility.yml/badge.svg)](https://github.com/ZMS-Labs/epistemic-skills/actions/workflows/epistemic-flexibility.yml)
 [![License](https://img.shields.io/github/license/ZMS-Labs/epistemic-skills)](LICENSE)
 
-**Version 8.0.0 candidate.** The package contains **seventeen** skills: the `epistemic`
+**Version 8.0.0.** The package contains **seventeen** skills: the `epistemic`
 usage guide and **sixteen** disciplines. You can now try a repair against a
 running program and replay earlier answers with the current scoring rules.
 See the [release notes and migration guide](docs/release/RELEASE-8.0.0.md)
 and [release plan](docs/release/PLAN-8.0.0.md). The
 [suite review](docs/audits/v8-skill-assessment.md) explains what was
 cut, which methods might work better together and how to test that.
-For published downloads use [v7.3.0](https://github.com/ZMS-Labs/epistemic-skills/releases/tag/v7.3.0).
+[Download 8.0.0](https://github.com/ZMS-Labs/epistemic-skills/releases/tag/v8.0.0) or
+[verify the release](https://github.com/ZMS-Labs/epistemic-skills/releases/download/v8.0.0/publication-receipt.json).
 
 *Discipline* is this project's word for one of the methods.
 
@@ -70,7 +71,7 @@ decision about publishing can wait for permission.
 
 ### Try a repair in a local copy
 
-From a checkout of this candidate, use Python 3.12. No account or network is
+From a checkout of v8.0.0, use Python 3.12. No account or network is
 needed. Judge whether each edit took effect, see which setting
 a new process reads, then find out why the change disappears on restart.
 
@@ -130,10 +131,8 @@ This single task cannot establish how often the method helps. The
 3. Open the method you need directly, or load `epistemic` for help choosing one. If you installed only skill folders, check [which files the method needs](docs/INSTALLATION.md#generic-harness).
 4. Give it a real task. Say what outcome you want, give it the context it needs, and keep the control over scope and permissions you would normally keep.
 
-For a tool without its own plugin system:
-
-Use the [published 7.3 instructions](https://github.com/ZMS-Labs/epistemic-skills/blob/v7.3.0/docs/INSTALLATION.md)
-today. The command below is for use **after publication of 8.0**.
+For a tool without its own plugin system, install the skill folders
+from the version tag. Some methods also need [shared package files](docs/INSTALLATION.md#generic-harness).
 
 ```bash
 npx skills add https://github.com/ZMS-Labs/epistemic-skills/tree/v8.0.0/plugins/epistemic-skills/skills
@@ -212,9 +211,9 @@ one task can use more than one method.
 
 These summaries help you choose. Each method's `SKILL.md` is its canonical text,
 meaning the one agreed version: it sets when the method applies, its limits and
-its steps. The links above go to the development branch, which can include
-changes made after v7.3.0. The [v7.3.0 tag](https://github.com/ZMS-Labs/epistemic-skills/tree/v7.3.0/plugins/epistemic-skills/skills)
-holds the released text. The [handbook catalog](docs/handbook/pages/Skill-Catalog.md)
+its steps. On `main`, the links above follow ongoing development.
+Use the [v8.0.0 catalog](https://github.com/ZMS-Labs/epistemic-skills/tree/v8.0.0/plugins/epistemic-skills/skills)
+to read the versioned instructions. The [handbook catalog](docs/handbook/pages/Skill-Catalog.md)
 adds examples and comparisons for each method.
 
 ## Why the design looks this way
@@ -284,8 +283,9 @@ each kind of change, which files are generated from it, and which checks to run.
 
 | Claim | Evidence and boundary |
 |---|---|
-| The 8.0 candidate changes the instructions | Every earlier epoch predates the current trigger surface of its revised skill. The [offline checks](plugins/epistemic-skills/evals/REPLAY.md) test the instruments. They supply no fresh agent trials. |
-| v7.3.0 is available | The [release and verification assets](https://github.com/ZMS-Labs/epistemic-skills/releases/tag/v7.3.0) include the published bundles, checksums and receipts. |
+| 8.0 changes the instructions | Every earlier epoch predates the current trigger surface of its revised skill. The [Tier 0 offline checks](plugins/epistemic-skills/evals/REPLAY.md) test the instruments. They supply no fresh agent trials. |
+| Verify v8.0.0 | Match the [exact checks](https://github.com/ZMS-Labs/epistemic-skills/releases/download/v8.0.0/exact-gates.json), [designated review](https://github.com/ZMS-Labs/epistemic-skills/releases/download/v8.0.0/designated-review.json) and [publication receipt](https://github.com/ZMS-Labs/epistemic-skills/releases/download/v8.0.0/publication-receipt.json) to the same source commit. |
+| Previous release, v7.3.0 | The [release and verification assets](https://github.com/ZMS-Labs/epistemic-skills/releases/tag/v7.3.0) include the published bundles, checksums and receipts. |
 | v7.2.0 was published from the exact reviewed commit | The [publication receipt](https://github.com/ZMS-Labs/epistemic-skills/releases/download/v7.2.0/publication-receipt.json) binds the annotated tag, Release, assets, restored tag rule, and rejection probe to the candidate. |
 | Required checks passed on the v7.2.0 candidate | The [hosted gate receipt](https://github.com/ZMS-Labs/epistemic-skills/releases/download/v7.2.0/exact-gates.json) lists exact-commit workflows and CodeQL; the dispatch-only macOS custody diagnostic failed the known issue #162 assertions and is disclosed. |
 | The designated Codex reviewer approved v7.2.0 | The [review receipt](https://github.com/ZMS-Labs/epistemic-skills/releases/download/v7.2.0/designated-review.json) records GO from the agent that prepared the release in the same task context; it was neither independent nor blind. The new coverage-map fixtures do not prove live agent behavior. |

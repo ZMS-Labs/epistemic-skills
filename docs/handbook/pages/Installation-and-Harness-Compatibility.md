@@ -2,7 +2,7 @@
 
 # Install once, verify what your host actually loads
 
-The [installation guide](../../INSTALLATION.md) separates trying the 8.0 source locally from installing a published package. Until you can verify a published 8.0 tag, release and matching assets, use the [v7.3.0 release](https://github.com/ZMS-Labs/epistemic-skills/releases/tag/v7.3.0) and its [publication receipt](https://github.com/ZMS-Labs/epistemic-skills/releases/download/v7.3.0/publication-receipt.json) for a stable installation.
+Use the [installation guide](../../INSTALLATION.md) and the [v8.0.0 downloads](https://github.com/ZMS-Labs/epistemic-skills/releases/tag/v8.0.0). Match your archive to the [publication receipt](https://github.com/ZMS-Labs/epistemic-skills/releases/download/v8.0.0/publication-receipt.json). Check the copy your host loads after restarting. An older local installation can still take precedence.
 
 ### When moving from 7.3 to 8.0
 

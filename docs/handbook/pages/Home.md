@@ -36,4 +36,4 @@ Triage did one job inside the task, and the agent mentioned it in a sentence bef
 | Install it or fix a setup problem | [Installation and Harness Compatibility](Installation-and-Harness-Compatibility.md) · [FAQ and Troubleshooting](FAQ-and-Troubleshooting.md) |
 | Maintain or change the project | [Maintainer guide](https://github.com/ZMS-Labs/epistemic-skills/blob/main/docs/MAINTAINING.md) |
 
-[8.0 source notes](../../release/RELEASE-8.0.0.md) · [7.3 publication record](https://github.com/ZMS-Labs/epistemic-skills/releases/download/v7.3.0/publication-receipt.json) · [Core Concepts](Core-Concepts.md)
+[8.0 release notes](../../release/RELEASE-8.0.0.md) · [8.0 publication record](https://github.com/ZMS-Labs/epistemic-skills/releases/download/v8.0.0/publication-receipt.json) · [Core Concepts](Core-Concepts.md)

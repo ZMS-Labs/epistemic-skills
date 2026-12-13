@@ -39,7 +39,7 @@ To observe a real local effect, try the [catalog exercise](Start-Here.md#try-a-l
 
 ### Published evidence and its limits
 
-The [v7.3.0 release](https://github.com/ZMS-Labs/epistemic-skills/releases/tag/v7.3.0) and its [publication receipt](https://github.com/ZMS-Labs/epistemic-skills/releases/download/v7.3.0/publication-receipt.json) identify the published source and assets. The [release process](Release-Process-and-Versioning.md) shows how to check the record. The 8.0 source requires its own verification.
+The [v8.0.0 release](https://github.com/ZMS-Labs/epistemic-skills/releases/tag/v8.0.0) and its [publication receipt](https://github.com/ZMS-Labs/epistemic-skills/releases/download/v8.0.0/publication-receipt.json) identify the published source and assets. The [release process](Release-Process-and-Versioning.md) shows how to check the record. The [exact checks](https://github.com/ZMS-Labs/epistemic-skills/releases/download/v8.0.0/exact-gates.json) cover the release commit. They cannot establish how often an agent chooses the right method.
 
 ### Earlier v7.2.0 checks
 

@@ -112,12 +112,13 @@ shows how to describe partial verification without implying more than was observ
 For an ordinary typo correction, a rendered review and link check are sufficient;
 new model trials are not a routine documentation requirement.
 
-## Candidate versus published support
+## Local checks and published support
 
-The [8.0.0 source](release/RELEASE-8.0.0.md) targets a future release. The
-[local review instructions](INSTALLATION.md#try-the-800-source-without-installing-it)
-use the checkout. See the [published 7.3.0 release](https://github.com/ZMS-Labs/epistemic-skills/releases/tag/v7.3.0)
-for stable artifacts. Preserve its records when adding new evidence.
+The [local review instructions](INSTALLATION.md#try-the-800-source-without-installing-it)
+exercise the checkout. For [8.0.0](https://github.com/ZMS-Labs/epistemic-skills/releases/tag/v8.0.0), compare the annotated tag,
+[release notes](release/RELEASE-8.0.0.md) and
+[publication receipt](https://github.com/ZMS-Labs/epistemic-skills/releases/download/v8.0.0/publication-receipt.json).
+Preserve earlier versions and their evidence when publishing corrections.
 
 The offline handbook check reads the working manifest, skill directories and
 page sources together. Link each method page to its canonical file in the
