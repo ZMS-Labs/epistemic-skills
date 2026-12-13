@@ -380,7 +380,8 @@ skills or hide which copy wins.
 
 ### Release evidence
 
-The exact subject below is the commit obtained by peeling the annotated
+The [owner authorization for PR #289](https://github.com/ZMS-Labs/epistemic-skills/blob/v8.0.0/docs/release/evidence/8.0-preauthorization.md)
+covers this release only. The exact subject below is the commit obtained by peeling the annotated
 `v8.0.0` tag. The tag records that commit and the run IDs. The attached
 records supply the verdicts that can only be issued after the commit
 exists. Check that each record names that same commit before relying on it.
