@@ -46,6 +46,31 @@ def checkpoint(rev: int, prev: str | None, status: str = "draft") -> dict:
 
 
 def main() -> int:
+    # A valid report must never be mistaken for a storage record.
+    with tempfile.TemporaryDirectory() as td:
+        report = {"record": "resume-check@1", "read_only": True, "mission_id": "agenda",
+                  "revision": 1, "checkpoint_sha256": "a" * 64, "status": "draft",
+                  "artifacts": [], "uncommitted_receipts": [], "unresolved_verdicts": [],
+                  "checkpoint_pending": False, "result": "uncovered"}
+        store = MissionStore(Path(td) / "agenda")
+        for kind, fn in (("checkpoint", store.write_checkpoint), ("receipt", store.write_receipt)):
+            try:
+                fn(report)
+                check("refuse-report-as-" + kind, False)
+            except StoreError as exc:
+                check("refuse-report-as-" + kind, kind + "@1" in str(exc))
+            except KeyError:
+                check("refuse-report-as-" + kind, False)
+        store.write_checkpoint(checkpoint(1, None))
+        store.checkpoint_paths()[0].write_text(json.dumps(report), encoding="utf-8")
+        try:
+            store.load_latest()
+            check("report-in-place-of-checkpoint", False)
+        except ChainBroken as exc:
+            check("report-in-place-of-checkpoint", "checkpoint@1" in str(exc))
+        except KeyError:
+            check("report-in-place-of-checkpoint", False)
+
     with tempfile.TemporaryDirectory() as td:
         mdir = Path(td) / "missions" / "tracer-media-missing"
         store = MissionStore(mdir)
@@ -100,6 +125,26 @@ def main() -> int:
             check("store-refuses-duplicate-receipt", False)
         except StoreError:
             check("store-refuses-duplicate-receipt", True)
+
+    # The initial existence check cannot reserve this request ID.
+    with tempfile.TemporaryDirectory() as td:
+        from unittest.mock import patch
+        store = MissionStore(Path(td))
+        winner = dict(receipt, actor="first")
+        committed = []
+
+        def other_arrives(path, row, **flags):
+            committed.append(atomic_write_json(path, winner, exclusive=True))
+            return atomic_write_json(path, row, **flags)
+
+        with patch("custody_store.atomic_write_json", other_arrives):
+            try:
+                store.write_receipt(receipt)
+                check("receipt-winner-preserved", False)
+            except StoreError:
+                rp = store.receipt_path(receipt["request_id"])
+                check("receipt-winner-preserved", committed == [sha256_file(rp)]
+                      and store.load_receipts() == [winner])
 
     # two writers racing to the same checkpoint name: exclusive publication
     # makes the loser fail loudly instead of silently clobbering the winner

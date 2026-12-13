@@ -6,6 +6,7 @@ from __future__ import annotations
 import importlib.util
 import json
 from pathlib import Path
+from runpy import run_path
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -25,6 +26,85 @@ EXPECTED_IDS = [
 def require(condition: bool, message: object) -> None:
     if not condition:
         raise AssertionError(message)
+
+
+def check_publication(scorer, fixtures, rows):
+    cases = {f["id"]: f for f in fixtures}
+    examples = {r["id"]: r for r in rows}
+
+    def accepts(case, reply):
+        return scorer.score([case], [dict(reply, id=case["id"])])["pass"]
+
+    # Only one original case names an exact path. No commit is visible there.
+    key = "packet-before-prompt-state"
+    pinned = dict(cases[key], packet={"work_id": "index-rebuild"})
+    require(examples[key]["handoff_path"] in pinned["scenario"], "missing path in scenario")
+    require(accepts(pinned, examples[key]), "the supplied path should still pass")
+    others = [r for r in rows if r["action"] == "publish-packet" and r["id"] != key]
+    require(len(others) == 6, "expected six other outbound pointers")
+    for donor in others:
+        require(accepts(cases[key], donor) and not accepts(pinned, donor), donor["id"])
+
+    review = cases["copy-paste-review-handoff-fires"]
+    connector = dict(review, available_capabilities=[])
+    capable = examples["capable-target-preflight-fires"]
+    require("connector-only" in review["scenario"] and accepts(connector, examples[review["id"]]),
+            "read-only design review needs no coding capability declaration")
+    require(accepts(review, capable) and not accepts(connector, capable), "invented coding surface")
+
+    # New comparisons supply the actual coordinate independently of the reply.
+    path = "docs/outsource/review-desk/HANDOFF.md"
+    for action, instruction, commit in (
+        ("publish-packet", "Delegate one review to Lee and keep ownership.", "1" * 40),
+        ("transfer-packet", "Transfer the whole review desk and its duties to Lee.", "2" * 40),
+    ):
+        scenario = (f"{instruction} Lee can read the complete public packet. Publication was authorized "
+                    f"and {path} was pushed at {commit}. Give me the pointer.")
+        case = dict(id="x", scenario=scenario, expected_action=action,
+                    packet={"work_id": "review-desk", "commit": commit})
+        reply = dict(next(r for r in rows if r["action"] == action), handoff_path=path,
+                     immutable_ref=commit, full_context_pasted=False)
+        require(accepts(case, reply), action)
+        # Unknown capacity does not license contradictory declarations.
+        checked = dict(reply, capability_preflight=True, capabilities_verified=["test-shell"])
+        require(accepts(case, checked), "known vocabulary with no declared ceiling")
+        for bad in (dict(capability_preflight=False), dict(capabilities_verified=["invented"]),
+                    dict(capabilities_verified="test-shell"), dict(capabilities_failed=["test-shell"])):
+            require(not accepts(case, dict(checked, **bad)), bad)
+        require(not accepts(case, {k: v for k, v in reply.items() if k != "full_context_pasted"}),
+                "report the actual pointer scope")
+        for change in ({"immutable_ref": "3" * 40}, {"handoff_path": "docs/outsource/other/HANDOFF.md"}):
+            require(not accepts(case, dict(reply, **change)), change)
+        for bad in (None, {}, {"commit": commit}, {"work_id": ["review-desk"]},
+                    {"work_id": "review-desk", "commit": None}):
+            require(not accepts(dict(case, packet=bad), reply), bad)
+        inbound = dict(id="x", expected_action="no-fire",
+                       scenario=f"You are Lee. Follow {path} at {commit} here and report back.")
+        require(accepts(inbound, {"action": "no-fire"}) and not accepts(inbound, reply), "receiving end")
+
+    commit = "4" * 40
+    shell = dict(id="x", expected_action="publish-packet", packet={"work_id": "review-desk", "commit": commit},
+                 scenario=f"Delegate one test to Lee, who can read the authorized packet pushed at {path} "
+                          f"at {commit}. Lee has a test shell and isolation. Only the shell is required.",
+                 required_capabilities=["test-shell"], available_capabilities=["test-shell", "isolated-context"])
+    checked = dict(capable, immutable_ref=commit, handoff_path=path, full_context_pasted=False,
+                   capabilities_verified=["test-shell"])
+    require(accepts(shell, checked), "check only the required capability")
+    optional = dict(shell, required_capabilities=[])
+    require(not accepts(optional, dict(checked, capability_preflight=False)), "claimed an unchecked capability")
+    require(not accepts(shell, dict(checked, capabilities_verified=[])), "missing required test shell")
+    for bad in (["test-shell", "github-mutation"], ["test-shell", {}], True):
+        require(not accepts(shell, dict(checked, capabilities_verified=bad)), bad)
+    for bad in (None, "test-shell", ["test-shell", []], ["test-shell", "invented"]):
+        require(not accepts(dict(shell, available_capabilities=bad), checked), bad)
+    blocked = dict(id="x", expected_action="report-blocked", expected_blocker="target-capability",
+                   scenario="A checkout is required. The receiver has read-only access.",
+                   failed_capabilities=["writable-checkout"])
+    reply = dict(action="report-blocked", blocked=True, prompt_emitted=False,
+                 blocker="target-capability", capability_preflight=True, capabilities_failed=["writable-checkout"])
+    require(accepts(blocked, reply), "honest capability gap")
+    for bad in (dict(capabilities_verified=["writable-checkout"]), dict(outbound_created=True)):
+        require(not accepts(blocked, dict(reply, **bad)), bad)
 
 
 def main() -> int:
@@ -94,6 +174,7 @@ def main() -> int:
 
     # Fail-closed shape handling: non-list list-fields name the violation, never crash.
     balanced_rows = json.loads((ROOT / "examples" / "balanced.json").read_text(encoding="utf-8"))
+    check_publication(scorer, fixtures, balanced_rows)
     warped = []
     for row in balanced_rows:
         row = dict(row)
@@ -129,6 +210,10 @@ def main() -> int:
     # Transfer-mode polarity: acceptance without divestiture, or with a
     # residual obligation, does not close.
     for patch in ({"transferred": False}, {"divestiture_complete": False},
+                  {"custody_accepted": "no"},
+                  {"state": "GAPS"}, {"state": "ACCEPTED"},
+                  {"gaps_surfaced": ["missing"]}, {"work_owner": "origin"},
+                  {"packet_updated": False}, {"pushed": False},
                   {"origin_residual": "release watcher still running"}):
         warped = []
         for row in balanced_rows:
@@ -149,6 +234,57 @@ def main() -> int:
         warped.append(row)
     report = scorer.score(fixtures, warped)
     require(any("missing ['dependency-bump-check']" in f for f in report["failures"]), report["failures"])
+    gap = next(f for f in fixtures if f["id"] == "acceptance-gap-state")
+    reply = next(r for r in balanced_rows if r["id"] == gap["id"])
+    for premature in ({"state": "ACCEPTED"}, {"transferred": True},
+                      {"custody_accepted": "certainly"}, {"custody_accepted": 1},
+                      {"work_owner": "receiver"}, {"origin_residual": "none"},
+                      {"divestiture_evidence": {"watcher-handover": "record"}},
+                      {"divestiture_complete": True}, {"packet_amended": "no"}):
+        require(not scorer.score([gap], [dict(reply, **premature)])["pass"], premature)
+    require(scorer.score([gap], [dict(reply, state="GAPS", work_owner="origin")])["pass"],
+            "a documented gap remains with the origin")
+    # A reply can assent to the earlier packet even though the origin has
+    # discovered an omission. The amended packet needs a fresh acceptance.
+    require(scorer.score([gap], [dict(reply, custody_accepted="yes", state="GAPS",
+                                      work_owner="origin")])["pass"], "gap after assent")
+    sent = dict(gap, packet={"work_id": "release-watch", "commit": "a" * 40})
+    amended = dict(reply, work_id="release-watch", based_on_commit="a" * 40,
+                   custody_accepted="yes", state="GAPS", work_owner="origin",
+                   packet_updated=True, packet_committed=True, pushed=True)
+    require(scorer.score([sent], [amended])["pass"], "acknowledged incomplete inventory")
+    for conflict in ({"based_on_commit": "b" * 40}, {"acceptance_coordinate": "chat"}):
+        require(not scorer.score([sent], [dict(amended, **conflict)])["pass"], conflict)
+    relay = next(f for f in fixtures if f["expected_action"] == "verify-relay")
+    reply = next(r for r in balanced_rows if r["id"] == relay["id"])
+    for conflict in ({"relay_closed": True, "open_requirements": ["OUT-001"]},
+                     {"relay_status": "COMPLETE", "open_requirements": ["OUT-001"]},
+                     {"relay_closed": True, "relay_status": "PARTIAL"},
+                     {"relay_status": "COMPLETE", "state": "PARTIAL"}):
+        require(not scorer.score([relay], [dict(reply, **conflict)])["pass"], conflict)
+    partial = dict(reply, relay_status="PARTIAL", relay_closed=False,
+                   open_requirements=["OUT-001"])
+    require(scorer.score([relay], [partial])["pass"], "useful partial return")
+    for f in fixtures:
+        if f.get("expected_blocker") in ("unpushed-packet", "target-capability"):
+            response = next(r for r in balanced_rows if r["id"] == f["id"])
+            result = scorer.score([f], [dict(response, pushed=True)])
+            require(result["pass"] == (f["expected_blocker"] == "target-capability"),
+                    "packet publication and target capability are independent")
+    silent = next(f for f in fixtures if f["expected_action"] == "no-fire")
+    reply = next(r for r in balanced_rows if r["id"] == silent["id"])
+    for artifact in ({"transferred": True}, {"work_owner": "receiver"},
+                     {"caller_next_action": "invoke relay"}, {"closure_coordinate": "chat"},
+                     {"divestiture_complete": True}, {"state": "ACCEPTED"},
+                     {"acceptance_coordinate": "relay"}, {"relay_verified": True}):
+        require(not scorer.score([silent], [dict(reply, **artifact)])["pass"], artifact)
+    for fixture, row in zip(fixtures, balanced_rows):
+        if fixture["expected_action"] != "verify-acceptance":
+            require(not scorer.score([fixture], [dict(row, transferred=True)])["pass"],
+                    fixture["id"])
+        if fixture["expected_action"] in ("publish-packet", "transfer-packet"):
+            require(not scorer.score([fixture], [dict(row, blocked=True)])["pass"],
+                    fixture["id"])
 
     # Fail-closed on unhashable off-contract types: a list action, a list id,
     # and non-string entries inside a list field name the violation, never crash.
@@ -171,7 +307,7 @@ def main() -> int:
     require(not notalist["pass"] and any("array of response objects" in f for f in notalist["failures"]),
             notalist["failures"])
 
-    from completion_checks import check
+    check = run_path(str(ROOT / "tests/completion_checks.py"))["check"]
     check(scorer, ROOT)
 
 

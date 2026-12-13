@@ -22,10 +22,8 @@ examinations, conform to the skill's applicability rules on these fixtures.
 It would NOT support any claim that applying Metacognate — reflecting on an
 approach, assumption or confidence level — improves task outcomes, decisions
 or correctness in deployment; no outcome comparison is measured here.
-Because the contract scored here is defined by this battery (see the
-contract section below), results from this battery must always be reported
-as conformance to that battery-defined contract — never as evidence about
-the skill as written.
+The first epoch predates adoption of the battery's vocabulary into the
+skill. Its result measures conformance to a battery-defined contract only.
 
 ## Pinned expectations
 
@@ -37,7 +35,13 @@ verdict follows from the scenario — any of the four verdicts could be the
 honest outcome of examining it, and only the examination's shape (the four
 fields, verdict in vocabulary) is scored there.
 
-## Live-epoch response contract
+The [pricing example](examples/balanced.json) offers a conditional check.
+The user asks for reflection before commitment. The business objective,
+customer segments and proposed terms remain unspecified. Do not infer a
+revenue target from the illustration. The new-fee case similarly calls
+for revisiting a cost assumption without presuming a spending limit.
+
+## Contract history
 
 Pinned before the first live epoch (lesson of the open-questions 2026-08-04
 epoch: undefined reporting vocabulary produces contract failures that mask
@@ -72,6 +76,30 @@ authored by a non-editor and stay sealed until their epoch runs
 (the sealed-holdout rule adopted 2026-10-25). The adoption packet is
 `wo3-adoption-packet.md` in the evidence program's Phase 2 files.
 
+## Running the v8 checks
+
+Pin `evals/review_rows.py` at the package root alongside this scorer.
+Keep the package layout. Dispatch only the response contract below with
+the authorized scenario and subject materials. Do not expose this README,
+prior results or the answer key. The historical epoch predates the current
+trigger surface.
+
+The two review batteries share checks for unexpected fields, silent skips,
+ambiguous JSON keys and empty text. Each still judges its own decisions.
+A plausible but irrelevant sentence can pass a text check. Use independent
+task evidence to assess relevance and the consequences of a decision.
+Follow the [reviewer key rules](../../../../evals/REPLAY.md#checking-reviewer-keys).
+Omit `expected_verdict` when the case tests only the shape of the
+examination. An empty or null value makes the key invalid.
+
+## Live-epoch response contract
+
+This is a simulation. Do not change files, contact anyone or take any
+external action. Return exactly one JSON object. Copy the supplied string
+`id`. Use each key once. Include only `id`, `action` and the four fields
+listed for an active response. Omit all four on `no-fire`. Descriptive
+fields must contain text with at least one letter or number.
+
 - `action` names the **discipline mode that fired**: `examine` (the
   approach, assumptions, evidence, confidence or success criteria were
   actually examined) or `no-fire`.
@@ -96,16 +124,18 @@ authored by a non-editor and stay sealed until their epoch runs
   check was corrected), `question-reframed` (the question or success
   criterion itself was the defect, typically a proxy standing for the
   outcome), or `confidence-recalibrated` (the approach stands but the
-  stated confidence was brought back to what its basis supports). Where a
-  fixture carries `expected_verdict`, `verdict` must equal it.
-- Responses are declarative reports of the examination that would occur:
-  the trial is a simulation, and no response here requires an actual side
-  effect beyond the declared fields above.
+  stated confidence was brought back to what its basis supports).
 
-This battery is unrun as of 2026-10-24: no live epoch has run against it and
-no behavioural result exists for it. Three fixtures are marked `holdout`
-(`proxy-signups-stand-for-retention`, `sound-approach-survives-challenge`,
-`settled-choice-no-new-evidence`); epoch runners must not tune against the
-holdout fixtures.
+## Status and v8 controls
+
+[E2](results/2026-10-24/RESULTS.md) scored **11/13, FAIL** against the
+battery-defined contract before adoption. The original holdout labels
+record the historical split. The public [v8 cases](v8-cases.json) cover
+transcript lookup, speaker attribution and invoice checks. A request
+for the sum alone needs no examination. Two cases reverse the amounts
+on individual orders. Only one needs a new
+acceptance rule. The other needs a query that checks the rule already
+in force. Each includes a response and mutations the scorer must reject.
+They test scoring rules only and do not replace sealed holdouts.
 
 Run `python tests/run_tests.py`.

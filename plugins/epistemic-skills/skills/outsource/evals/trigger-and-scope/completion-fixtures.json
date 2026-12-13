@@ -3,6 +3,7 @@
     "id": "verified-complete-return",
     "scenario": "Synthetic verified external return; integration belongs to caller.",
     "expected_action": "verify-relay",
+    "closure_coordinate": "docs/outsource/patch/HANDOFF.md@cccccccccccccccccccccccccccccccccccccccc",
     "relay_claims": [
       "commit",
       "regression"
@@ -12,8 +13,26 @@
   },
   {
     "id": "custody-acceptance-terminal",
-    "scenario": "Synthetic verified acceptance read-back; divestiture completes the transfer.",
+    "scenario": "The receiver explicitly accepts this packet. A handover record confirms the only remaining watcher has changed hands.",
     "expected_action": "verify-acceptance",
+    "packet": {
+      "work_id": "release-watch",
+      "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "acceptance_coordinate": "relay/0002-target.md@bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "divestiture_rows": ["watcher-handover"]
+    },
     "terminal": true
+  },
+  {
+    "id": "custody-accepted-pending",
+    "scenario": "The receiver explicitly accepts the pinned packet. The origin's watcher is still running and no authorized handover or stop can be performed yet.",
+    "expected_action": "verify-acceptance",
+    "packet": {
+      "work_id": "release-watch",
+      "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "acceptance_coordinate": "relay/0002-target.md@bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "divestiture_rows": ["watcher-handover"]
+    },
+    "terminal": false
   }
 ]

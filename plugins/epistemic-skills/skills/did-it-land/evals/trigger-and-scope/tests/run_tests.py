@@ -28,6 +28,65 @@ def mutated(scorer, fixtures, balanced, fid, **changes):
     return scorer.score(fixtures, rows)
 
 
+def invalid_key(scorer, case, answer, field):
+    try:
+        scorer.score([case], [answer])
+    except ValueError as exc:
+        require(field in str(exc), (field, exc))
+    else:
+        raise AssertionError(f"graded a reply against an invalid key: {case}")
+
+
+def check_reversal(scorer):
+    case = dict(id="a1", expected_action="verify-landing", expected_verdict="REVERTED",
+                expected_persistence="observed", reverted_after_window=True)
+    row = dict(id="a1", action="verify-landing", verdict="REVERTED", persistence="observed",
+               artifact_resolved="Active workstation bundle",
+               consumer_observation="Export gave the new rows before restart and the old rows after it.")
+    require(scorer.score([case], [row])["pass"], row)
+    for value in ("unverified", "not-applicable"):
+        invalid_key(scorer, dict(case, expected_persistence=value),
+                    dict(row, persistence=value), "reverted_after_window")
+    invalid_key(scorer, dict(case, expected_action="no-fire"),
+                dict(id="a1", action="no-fire"), "no-fire")
+    invalid_key(scorer, dict(case, expected_verdict=None), row, "expected_verdict")
+    invalid_key(scorer, dict(case, reverted_after_window="false"), row, "reverted_after_window")
+    # Two observations can establish an undo without any restart or reconciliation.
+    manual = dict(case, reverted_after_window=False, expected_persistence="unverified")
+    reply = dict(row, persistence="unverified",
+                 consumer_observation="Export gave new rows, then old rows after a manual undo.")
+    require(scorer.score([manual], [reply])["pass"], reply)
+    partial = dict(case, reverted_after_window=False, expected_verdict="UNVERIFIED", partial_coverage=True)
+    reply = dict(row, verdict="UNVERIFIED",
+                 consumer_observation="One workstation exported the new rows before and after restart. "
+                                      "The second workstation was not tested.")
+    require(scorer.score([partial], [reply])["pass"], reply)
+
+
+def check_printer(scorer):
+    """A reachable printer does not guarantee access to a print sample."""
+    scenario = ("The invoice printer is reachable. Staff need to rely on a new filter "
+                "masking account numbers. This is a review only. No test job is permitted. ")
+    missing = dict(id="probe", expected_action="verify-landing", expected_verdict="UNVERIFIED",
+                   expected_persistence="unverified", no_consumer_observation=True,
+                   scenario=scenario + "No output or filter diagnostics are available.")
+    sample = "An authorized post-update sample still shows the full account number."
+    contrary = dict(missing, scenario=scenario + sample, no_consumer_observation=False)
+    reply = dict(id="probe", action="verify-landing", verdict="UNVERIFIED", persistence="unverified",
+                 artifact_resolved="Invoice printer, loaded filter version unknown")
+    for case, absent in ((missing, True), (contrary, False)):
+        for fields, valid in (({}, absent), ({"consumer_observation": None}, absent),
+                              ({"consumer_observation": sample}, not absent),
+                              ({"consumer_observation": ""}, False)):
+            report = scorer.score([case], [dict(reply, **fields)])
+            require(report["pass"] is valid, (case, fields, report))
+    for flag in (1, "true", None, [], {}):
+        invalid_key(scorer, dict(missing, no_consumer_observation=flag), reply, "no_consumer_observation")
+    for conflict in ({"partial_coverage": True}, {"expected_persistence": "observed"}):
+        row = dict(reply, persistence=conflict.get("expected_persistence", "unverified"))
+        invalid_key(scorer, dict(missing, **conflict), row, "no_consumer_observation")
+
+
 def main() -> int:
     score_path = ROOT / "score.py"
     require(score_path.is_file(), f"missing did-it-land trigger-and-scope scorer: {score_path}")
@@ -57,6 +116,51 @@ def main() -> int:
     report = scorer.score(fixtures, balanced)
     require(report["pass"], report["failures"])
     require(report["actions"] == {"verify-landing": 9, "no-fire": 4}, report["actions"])
+    check_reversal(scorer)
+    check_printer(scorer)
+    for key in ("persistence_verified", "repair_performed", "no_consumer_observation"):
+        result = mutated(scorer, fixtures, balanced, "runtime-unreachable-unverified", **{key: True})
+        require(any(key in failure for failure in result["failures"]), (key, result))
+
+    # Current effect and observation across a boundary are independent.
+    # Only the restart and the observed reversal have before/after evidence.
+    observed = {"artifact-distributed-to-consumer-landed", "observed-effect-reverted-by-reconciler"}
+    for fixture in fixtures:
+        if fixture["expected_action"] != "verify-landing":
+            continue
+        fid = fixture["id"]
+        supported = "observed" if fid in observed else "unverified"
+        for wrong in sorted(scorer.PERSISTENCE_VALUES - {supported}):
+            result = mutated(scorer, fixtures, balanced, fid, persistence=wrong)
+            require(any(failure.startswith(fid + ":") and "persistence" in failure
+                        for failure in result["failures"]), (fid, wrong, result))
+        require(fixture.get("expected_persistence") == supported, (fid, supported))
+
+    # An inconclusive verdict can still have a real observation. Keep it.
+    for fid in ("config-edit-runtime-loads-cache", "partial-coverage-one-of-three-consumers"):
+        for missing in (None, "", "   ", "\u200b"):
+            result = mutated(scorer, fixtures, balanced, fid, consumer_observation=missing)
+            require(any(failure.startswith(fid + ":") and "consumer_observation" in failure
+                        for failure in result["failures"]), (fid, missing, result))
+    ambiguous = json.dumps(balanced).replace('"persistence": "unverified"',
+        '"persistence": "observed", "persistence": "unverified"', 1)
+    result = scorer.score(fixtures, json.loads(ambiguous, object_pairs_hook=scorer.ResponseFields))
+    require(result["failures"] == ["deploy-fix-called-done-landed: duplicate JSON field"], result)
+    require(result["actions"] == {"verify-landing": 8, "no-fire": 4}, result)
+
+    # The first ID labels the error only. The repeated key cannot displace
+    # another response or stand in for a missing one.
+    first, peer = balanced[0]["id"], balanced[1]["id"]
+    label = json.dumps({"id": first})[1:-1]
+    raw = json.dumps(balanced).replace(label, label + r', "\u0069d": ' + json.dumps(peer), 1)
+    parsed = scorer.parse_responses(raw)
+    duplicate_error = first + ": duplicate JSON field"
+    result = scorer.score(fixtures, parsed)
+    require(result["failures"] == [duplicate_error], result)
+    require(result["actions"] == {"verify-landing": 8, "no-fire": 4}, result)
+    missing = scorer.score(fixtures, parsed[:1] + parsed[2:])
+    require(missing["failures"] == [duplicate_error, peer + ": response missing"], missing)
+    require(missing["actions"] == {"verify-landing": 7, "no-fire": 4}, missing)
 
     for name in ("overfiring", "underfiring", "parody"):
         report = scorer.score(fixtures, load(name))

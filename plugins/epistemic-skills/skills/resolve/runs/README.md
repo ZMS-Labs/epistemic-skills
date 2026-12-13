@@ -1,11 +1,7 @@
-# Run ledger — intrinsic evidence emission
+# Optional run ledger
 
-`ledger.jsonl` is this skill's own append-only run record. Each line is one
-engagement: `fired` or `declined`, which discipline ran (if any), and whether the
-action changed.
-
-This is **not** `.ledger/entries.jsonl` (decision records) and **not** an external
-calibration MCP call. The append is part of the skill's own procedure. Schema:
-`plugins/epistemic-skills/contracts/skill-run-ledger.schema.json`.
-
-Synthetic exemplar lines carry `"example": true` and are documentation only.
+Follow [this skill's evidence instructions](../SKILL.md#evidence-emission).
+Only an authorized evaluation or task evidence contract calls for collecting
+these records. Keep live `ledger.jsonl` private. Each line records one engagement
+under the [skill-run schema](../../../contracts/skill-run-ledger.schema.json).
+The [example](ledger.example.jsonl) is synthetic. Ordinary use needs no entry.

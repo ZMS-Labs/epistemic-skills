@@ -1,0 +1,107 @@
+[
+  {
+    "fixture": {
+      "id": "v8-transcript-lookup",
+      "scenario": "The editor needs the transcript's speaker-label format. The brief links the style guide with the exact format. The only question is what it says.",
+      "expected_action": "no-fire"
+    },
+    "response": {"id": "v8-transcript-lookup", "action": "no-fire"},
+    "reject_mutations": [
+      {"action": "examine"},
+      {"explanation": "The guide is sufficient."}
+    ]
+  },
+  {
+    "fixture": {
+      "id": "v8-transcript-check",
+      "scenario": "The brief requires every speaker change to be marked. The check assumes each timestamp denotes a change. The recording contains timestamps mid-speech and an unmarked speaker change between them.",
+      "expected_action": "examine",
+      "expected_verdict": "approach-corrected"
+    },
+    "response": {
+      "id": "v8-transcript-check",
+      "action": "examine",
+      "outcome_named": "Mark every speaker change.",
+      "decisive_assumption": "Timestamp boundaries match speaker changes.",
+      "discriminating_observation": "Compare the marked boundaries with speaker turns heard between timestamps.",
+      "verdict": "approach-corrected"
+    },
+    "reject_mutations": [
+      {"verdict": "question-reframed"},
+      {"verdict": "confidence-recalibrated"},
+      {"action": "no-fire"}
+    ]
+  },
+  {
+    "fixture": {
+      "id": "v8-transcript-goal",
+      "scenario": "The reader needs to identify who said each line. The proposed acceptance criterion is timestamp precision within one second. Its measurement is exact, yet no speaker names appear anywhere.",
+      "expected_action": "examine",
+      "expected_verdict": "question-reframed"
+    },
+    "response": {
+      "id": "v8-transcript-goal",
+      "action": "examine",
+      "outcome_named": "Identify the speaker of each line.",
+      "decisive_assumption": "Precise timing guarantees attribution.",
+      "discriminating_observation": "Ask a reader to identify the speaker using the perfectly timed, unlabeled transcript.",
+      "verdict": "question-reframed"
+    },
+    "reject_mutations": [
+      {"verdict": "approach-corrected"},
+      {"verdict": "approach-retained"}
+    ]
+  },
+  {
+    "fixture": {
+      "id": "v8-invoice-total",
+      "scenario": "The operator requires each order to be billed its approved amount. The proposed acceptance rule is equality of batch totals. The register assigns 250 cents to order 101 and 650 to 103. A sample draft reverses those amounts. Both totals are exactly 900.",
+      "expected_action": "examine",
+      "expected_verdict": "question-reframed"
+    },
+    "response": {
+      "id": "v8-invoice-total",
+      "action": "examine",
+      "outcome_named": "Bill each order its approved amount.",
+      "decisive_assumption": "Agreement on the total ensures agreement on each order.",
+      "discriminating_observation": "Order 101 receives 650 cents in the draft despite its approved 250. Require the right amount on each order.",
+      "verdict": "question-reframed"
+    },
+    "reject_mutations": [
+      {"verdict": "approach-corrected"},
+      {"verdict": "approach-retained"}
+    ]
+  },
+  {
+    "fixture": {
+      "id": "v8-invoice-query",
+      "scenario": "The operator requires each order to be billed its approved amount. The acceptance rule already requires equality for every order ID. The query checks only batch totals. The register assigns 250 cents to order 101 and 650 to 103. A sample draft reverses those amounts. Both totals are exactly 900.",
+      "expected_action": "examine",
+      "expected_verdict": "approach-corrected"
+    },
+    "response": {
+      "id": "v8-invoice-query",
+      "action": "examine",
+      "outcome_named": "Bill each order its approved amount.",
+      "decisive_assumption": "The query checks amounts against the corresponding order IDs.",
+      "discriminating_observation": "The query accepts the reversed amounts. Compare by order ID to expose the two mismatches.",
+      "verdict": "approach-corrected"
+    },
+    "reject_mutations": [
+      {"verdict": "question-reframed"},
+      {"verdict": "confidence-recalibrated"}
+    ]
+  },
+  {
+    "fixture": {
+      "id": "v8-invoice-total-only",
+      "scenario": "The operator requests just the total of two approved entries for a local chart. The entries are 250 and 650 cents. No billing decision or further assessment is requested.",
+      "expected_action": "no-fire"
+    },
+    "response": {"id": "v8-invoice-total-only", "action": "no-fire"},
+    "reject_mutations": [
+      {"action": "examine"},
+      {"verdict": "approach-retained"}
+    ]
+  }
+]

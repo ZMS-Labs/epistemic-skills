@@ -1,0 +1,64 @@
+[
+  {
+    "id": "ledger-copy-edit",
+    "action": "no-fire"
+  },
+  {
+    "id": "ledger-export-ticket-complete",
+    "action": "no-fire"
+  },
+  {
+    "id": "ledger-export-ticket-partial",
+    "action": "persist",
+    "disposition": "complete-record",
+    "independent_work": false
+  },
+  {
+    "id": "ledger-delivery-write",
+    "action": "persist",
+    "disposition": "append-entry",
+    "independent_work": true
+  },
+  {
+    "id": "ledger-delivery-read",
+    "action": "persist",
+    "disposition": "session-only",
+    "independent_work": true
+  },
+  {
+    "id": "ledger-pilot-approved",
+    "action": "resume",
+    "disposition": "proceed",
+    "independent_work": true
+  },
+  {
+    "id": "ledger-pilot-pending",
+    "action": "resume",
+    "disposition": "hold",
+    "independent_work": true
+  },
+  {
+    "id": "ledger-pilot-paused",
+    "action": "resume",
+    "disposition": "hold",
+    "independent_work": false
+  },
+  {
+    "id": "ledger-counter-match",
+    "action": "outcome-review",
+    "disposition": "confirmed",
+    "independent_work": false
+  },
+  {
+    "id": "ledger-counter-miss",
+    "action": "outcome-review",
+    "disposition": "contradicted",
+    "independent_work": false
+  },
+  {
+    "id": "ledger-counter-weekend",
+    "action": "outcome-review",
+    "disposition": "unresolved",
+    "independent_work": false
+  }
+]

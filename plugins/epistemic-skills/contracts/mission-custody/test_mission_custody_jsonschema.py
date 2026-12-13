@@ -63,7 +63,95 @@ def accepted_by_stdlib(record: dict) -> bool:
     return validate_record(record) == []
 
 
+def check_resume_reports() -> None:
+    """Both readers must understand the report and reject a false clean summary."""
+    item = {"path": "agenda.txt", "receipt": "a", "state": "matched"}
+    clean = {
+        "record": "resume-check@1", "read_only": True, "mission_id": "agenda",
+        "revision": 3, "checkpoint_sha256": "c" * 64, "status": "active",
+        "artifacts": [item], "checkpoint_pending": False, "unresolved_verdicts": [],
+        "result": "consistent", "uncommitted_receipts": [],
+    }
+    older = {k: v for k, v in clean.items() if k != "uncommitted_receipts"}
+    if not accepted_by_stdlib(clean) or not accepted_by_stdlib(older):
+        raise AssertionError("cannot validate the current or earlier read-only report")
+    schema = load("resume-check.schema.json")
+    Draft202012Validator.check_schema(schema)
+    reader = Draft202012Validator(schema)
+    checked = 0
+
+    def compare(record, expected):
+        nonlocal checked
+        actual = accepted_by_stdlib(record), reader.is_valid(record)
+        if actual != (expected, expected):
+            raise AssertionError(f"report {record}: expected {expected}, observed {actual}")
+        checked += 1
+
+    def results(expected, **changes):
+        for result in ("consistent", "uncovered", "attention"):
+            compare(dict(clean, result=result, **changes), result == expected)
+
+    compare(older, True)
+    results("uncovered", artifacts=[])
+    results("attention", checkpoint_pending=True)
+    results("attention", unresolved_verdicts=["FAIL: heading"])
+    results("attention", uncommitted_receipts=["new.json"])
+    results("attention", uncommitted_receipts=None)
+    for state in ("matched", "retired-absent", "acknowledged-sibling"):
+        results("consistent", artifacts=[dict(item, state=state)])
+    for state in ("mismatch", "retired-present", "sibling-change", "receipt-missing-or-invalid",
+                  "receipt-unreadable", "receipt-newer-epoch"):
+        changed = dict(item, state=state)
+        results("attention", artifacts=[item, changed])
+        results("attention" if state.startswith("receipt-") else None,
+                artifacts=[dict(changed, path=None)])
+    for name in older:
+        compare({k: v for k, v in clean.items() if k != name}, False)
+    for update in (dict(result=[]), dict(read_only=1), dict(mission_id="a\n"),
+                   dict(checkpoint_pending=0), dict(revision=True), dict(revision=0),
+                   dict(status="completed"), dict(unresolved_verdicts="ok"),
+                   dict(uncommitted_receipts=[{}]), dict(artifacts=[[]]), dict(accepted=True),
+                   dict(checkpoint_sha256="b" * 64 + "\n")):
+        compare(dict(clean, **update), False)
+    for field in (dict(state=[]), dict(path=[]), dict(receipt=""), dict(extra=1)):
+        compare(dict(clean, artifacts=[dict(item, **field)]), False)
+    print(f"{checked} resume report checks with both validators")
+
+
+def check_chain_audits() -> None:
+    earlier = {"record": "chain-audit@1", "read_only": True, "checkpoints": 3,
+               "latest_revision": 3, "chain_ok": True, "breaks": []}
+    current = dict(earlier, mission_id="agenda", latest_checkpoint_sha256="d" * 64)
+    if not accepted_by_stdlib(current) or not accepted_by_stdlib(earlier):
+        raise AssertionError("cannot validate current or earlier checkpoint audit")
+    schema = load("chain-audit.schema.json")
+    Draft202012Validator.check_schema(schema)
+    reader = Draft202012Validator(schema)
+    broken = dict(current, chain_ok=False, latest_checkpoint_sha256=None,
+                  latest_revision=None, breaks=[{"checkpoint": "r00000001.json", "error": "bad"}])
+    link = {"checkpoint": "r00000002.json", "expected_prev": "c" * 64, "observed_prev": None}
+    good = [earlier, current, broken, dict(broken, latest_revision=3, breaks=[link]),
+            dict(earlier, chain_ok=False, breaks=[link])]
+    bad = [dict(earlier, mission_id="agenda"), dict(earlier, latest_checkpoint_sha256="d" * 64),
+           dict(current, chain_ok=1), dict(current, checkpoints=True),
+           dict(current, latest_revision=None), dict(current, breaks=[link]),
+           dict(current, latest_checkpoint_sha256=None), dict(current, latest_checkpoint_sha256=""),
+           dict(current, extra=True), dict(current, read_only=False),
+           dict(broken, latest_checkpoint_sha256="d" * 64), dict(broken, breaks=[]),
+           dict(broken, breaks=[{}]), dict(broken, breaks=[dict(link, error="bad")]),
+           dict(broken, breaks=[dict(link, expected_prev="")])]
+    # Dict equality can make chain_ok=1 appear in a list containing True.
+    for records, expected in ((good, True), (bad, False)):
+        for record in records:
+            actual = accepted_by_stdlib(record), reader.is_valid(record)
+            if actual != (expected, expected):
+                raise AssertionError(f"audit {record}: expected {expected}, observed {actual}")
+    print(f"{len(good) + len(bad)} chain audit checks with both validators")
+
+
 def main() -> int:
+    check_resume_reports()
+    check_chain_audits()
     schema = load("mission-manifest.schema.json")
     Draft202012Validator.check_schema(schema)
     draft202012 = Draft202012Validator(schema)

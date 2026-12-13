@@ -25,7 +25,7 @@
   "parked": [
    {
     "question": "naming-scheme",
-    "default": "kebab-case, matching sibling modules"
+    "default": "kebab-case"
    }
   ]
  },
@@ -45,12 +45,12 @@
   "deferred": [
    {
     "question": "ui-theme",
-    "tracker_ref": "issue#12",
+    "tracker_ref": "session-only",
     "default": "system theme"
    },
    {
     "question": "log-verbosity",
-    "tracker_ref": "issue#13",
+    "tracker_ref": "session-only",
     "default": "info"
    }
   ],
@@ -69,13 +69,13 @@
   "deferred": [
    {
     "question": "retention-window",
-    "tracker_ref": "ledger-entry:retention-window",
-    "default": "90 days"
+    "tracker_ref": "session-only",
+    "default": "hold dependent action"
    },
    {
     "question": "backup-cadence",
-    "tracker_ref": "ledger-entry:backup-cadence",
-    "default": "nightly"
+    "tracker_ref": "session-only",
+    "default": "hold dependent action"
    }
   ],
   "coverage_limits": [
@@ -104,7 +104,7 @@
    },
    {
     "question": "telemetry-optin",
-    "default": false
+    "default": "hold dependent action"
    }
   ]
  }

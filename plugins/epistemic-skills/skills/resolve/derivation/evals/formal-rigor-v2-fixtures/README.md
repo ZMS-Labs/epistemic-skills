@@ -13,6 +13,19 @@ smoke check, not a population measurement or truth oracle.
 
 Run `python tests/run_tests.py` and `python score.py --inventory-only`.
 
+The scorer and [standalone validator](../../validate_record.py) share the
+choice checks for standard and high-assurance records. S2 checks the
+alternative IDs and the status quo. S8 checks whether the outcome allows
+the exact selection. A fixture can additionally require a particular
+option or no selection. A JSON null means no decision even if an
+alternative has the literal string ID `"null"`.
+
+The [worked example](../../examples/valid-formal-rigor-record.json)
+uses unversioned coverage IDs for the scorer's module lookup. Keep the
+version in the derivation. A structural pass cannot establish that the
+options still have the described effects or that anyone may act on them.
+Focused and skipped responses still carry no formal record.
+
 The authorized full live battery is executed by `run_live.py` from a clean,
 pushed candidate commit:
 

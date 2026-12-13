@@ -3,6 +3,7 @@
 import argparse
 import datetime as datetime_module
 import json
+from collections.abc import Container
 from pathlib import Path
 from typing import Any
 
@@ -202,6 +203,17 @@ def _schema_error(detail: str) -> None:
     raise EventError("SCHEMA_VIOLATION", detail)
 
 
+def _member(value: Any, vocabulary: Container[str]) -> bool:
+    return isinstance(value, str) and value in vocabulary
+
+
+def _unique_fields(pairs: list[tuple[str, Any]]) -> dict:
+    fields = dict(pairs)
+    if len(fields) != len(pairs):
+        raise EventError("DUPLICATE_KEY", "JSON object contains duplicate fields")
+    return fields
+
+
 def _is_hex(value: Any) -> bool:
     return isinstance(value, str) and len(value) == 64 and all(
         character in "0123456789abcdef" for character in value
@@ -249,14 +261,14 @@ def _verify_evidence_ref(value: Any, label: str, allow_none: bool = False) -> No
     if value is None and allow_none:
         return
     evidence_ref = _require_mapping(value, {"kind", "sha256"}, {"kind", "sha256"}, label)
-    if evidence_ref["kind"] not in EVIDENCE_REF_KINDS or not _is_hex(evidence_ref["sha256"]):
+    if not _member(evidence_ref["kind"], EVIDENCE_REF_KINDS) or not _is_hex(evidence_ref["sha256"]):
         _schema_error(f"{label} is invalid")
 
 
 def load_skill_event_map(path: Path) -> dict:
     """Load and fail closed on the public skill-event eligibility map."""
     with path.open(encoding="utf-8") as handle:
-        mapping = json.load(handle)
+        mapping = json.load(handle, object_pairs_hook=_unique_fields)
     verify_skill_event_map(mapping)
     return mapping
 
@@ -277,7 +289,7 @@ def verify_skill_event_map(mapping: dict) -> None:
         if not isinstance(entry, dict) or set(entry) != required_keys:
             _schema_error("skill event map entry has unsupported keys")
         skill = entry["skill"]
-        if skill not in SKILL_EVENT_MAP or skill in seen_skills:
+        if not _member(skill, SKILL_EVENT_MAP) or skill in seen_skills:
             _schema_error("skill event map skill is not closed or is duplicated")
         seen_skills.add(skill)
         for field, vocabulary in (
@@ -286,9 +298,9 @@ def verify_skill_event_map(mapping: dict) -> None:
             ("outcome_sources", RESOLUTION_RULES),
         ):
             value = entry[field]
-            if not isinstance(value, list) or not value or any(item not in vocabulary for item in value):
+            if not isinstance(value, list) or not value or any(not _member(item, vocabulary) for item in value):
                 _schema_error(f"skill event map {field} is invalid")
-        if entry["collection_mode"] not in COLLECTION_MODES:
+        if not _member(entry["collection_mode"], COLLECTION_MODES):
             _schema_error("skill event map collection mode is invalid")
         if not isinstance(entry["sentinel_fixture"], str) or not entry["sentinel_fixture"].endswith(".json"):
             _schema_error("skill event map sentinel fixture is invalid")
@@ -312,7 +324,7 @@ def _verify_event_producer(value: Any) -> None:
         {"skill", "skill_version", "producer_sha256"},
         "producer",
     )
-    if producer["skill"] not in SKILL_NAMES:
+    if not _member(producer["skill"], SKILL_NAMES):
         _schema_error("producer skill is not closed")
     if not isinstance(producer["skill_version"], str) or not producer["skill_version"]:
         _schema_error("producer skill_version is invalid")
@@ -321,7 +333,7 @@ def _verify_event_producer(value: Any) -> None:
 
 
 def verify_event(record: dict) -> None:
-    """Validate a closed, content-minimized epistemic event in memory."""
+    """Validate the v1 envelope, including retained vocabulary for replay."""
     _reject_prohibited_keys(record)
     if not isinstance(record, dict):
         _schema_error("event must be an object")
@@ -352,7 +364,7 @@ def verify_event(record: dict) -> None:
     if not _is_hex(event["event_id"]) or not _is_hex(event["idempotency_key"]):
         _schema_error("event identifiers must be lowercase sha256 values")
     _verify_event_producer(event["producer"])
-    if event["event_kind"] not in EVENT_KINDS:
+    if not _member(event["event_kind"], EVENT_KINDS):
         _schema_error("event kind is not closed")
     if not _is_hex(event["subject_ref"]) or not _is_hex(event["correlation_ref"]):
         _schema_error("event references must be lowercase sha256 values")
@@ -362,7 +374,7 @@ def verify_event(record: dict) -> None:
         _schema_error("model_family must be a non-empty string or null")
     if not _is_nonempty_string_or_none(event["harness_class"]):
         _schema_error("harness_class must be a non-empty string or null")
-    if event["provenance_mode"] not in PROVENANCE_MODES:
+    if not _member(event["provenance_mode"], PROVENANCE_MODES):
         _schema_error("provenance mode is invalid")
     if event["privacy_class"] != "portable-minimized":
         _schema_error("privacy class is invalid")
@@ -379,19 +391,31 @@ def verify_event(record: dict) -> None:
         )
         probability = forecast["probability"]
         if (
-            forecast["outcome_class"] not in OUTCOME_CLASSES
+            not _member(forecast["outcome_class"], OUTCOME_CLASSES)
             or isinstance(probability, bool)
             or not isinstance(probability, (int, float))
             or not 0.0 <= probability <= 1.0
-            or forecast["resolution_rule"] not in RESOLUTION_RULES
+            or not _member(forecast["resolution_rule"], RESOLUTION_RULES)
         ):
             _schema_error("forecast is invalid")
     else:
         observation = _require_mapping(
             event["observation"], {"class"}, {"class"}, "observation"
         )
-        if observation["class"] not in OBSERVATION_CLASSES:
+        if not _member(observation["class"], OBSERVATION_CLASSES):
             _schema_error("observation class is invalid")
+
+
+def verify_current_event(record: dict) -> None:
+    """Check what this build can emit. Eligibility and permission remain external."""
+    verify_event(record)
+    rule = SKILL_EVENT_MAP[record["producer"]["skill"]]
+    if record["event_kind"] not in rule["event_kinds"]:
+        raise EventError("OFF_MAP", "event kind is unavailable to this skill")
+    if rule["collection_mode"] not in ("conditional", record["variant"]):
+        raise EventError("OFF_MAP", "event variant is unavailable to this skill")
+    if "forecast" in record and record["forecast"]["resolution_rule"] not in rule["outcome_sources"]:
+        raise EventError("OFF_MAP", "forecast resolution rule is unavailable to this skill")
 
 
 def verify_outcome(record: dict) -> None:
@@ -415,13 +439,13 @@ def verify_outcome(record: dict) -> None:
         _schema_error("outcome record discriminator is invalid")
     if not _is_hex(outcome["observation_id"]) or not _is_hex(outcome["event_id"]):
         _schema_error("outcome identifiers must be lowercase sha256 values")
-    if outcome["outcome_class"] not in OUTCOME_CLASSES:
+    if not _member(outcome["outcome_class"], OUTCOME_CLASSES):
         _schema_error("outcome class is not closed")
-    if outcome["resolution_status"] not in RESOLUTION_STATUSES:
+    if not _member(outcome["resolution_status"], RESOLUTION_STATUSES):
         _schema_error("resolution status is invalid")
-    if outcome["verification_method"] not in VERIFICATION_METHODS:
+    if not _member(outcome["verification_method"], VERIFICATION_METHODS):
         _schema_error("verification method is invalid")
-    if outcome["independence_class"] not in INDEPENDENCE_CLASSES:
+    if not _member(outcome["independence_class"], INDEPENDENCE_CLASSES):
         _schema_error("independence class is invalid")
     _verify_evidence_ref(outcome["evidence_ref"], "evidence_ref", allow_none=True)
     if not _is_date(outcome["observed_on"]):
@@ -448,11 +472,11 @@ def canonical_record_bytes(record: dict) -> bytes:
 
 
 def append_validated_record(record: dict, output: Path) -> None:
-    """Validate and append one canonical record to an explicitly named file."""
+    """Append one current emission or v1 outcome to an explicitly named file."""
     if not isinstance(record, dict):
         raise EventError("UNKNOWN_RECORD", "record must be an object")
     if record.get("record") == EVENT_RECORD:
-        verify_event(record)
+        verify_current_event(record)
     elif record.get("record") == OUTCOME_RECORD:
         verify_outcome(record)
     else:
@@ -463,15 +487,15 @@ def append_validated_record(record: dict, output: Path) -> None:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Validate and append one epistemic record")
+    parser = argparse.ArgumentParser(description="Validate and append one current event or v1 outcome")
     parser.add_argument("record", type=Path, help="JSON record to validate")
     parser.add_argument("--output", type=Path, required=True, help="JSONL output path")
     arguments = parser.parse_args(argv)
     try:
         with arguments.record.open(encoding="utf-8") as handle:
-            record = json.load(handle)
+            record = json.load(handle, object_pairs_hook=_unique_fields)
         append_validated_record(record, arguments.output)
-    except (EventError, OSError, json.JSONDecodeError) as error:
+    except (OSError, ValueError, RecursionError) as error:
         parser.error(str(error))
     return 0
 

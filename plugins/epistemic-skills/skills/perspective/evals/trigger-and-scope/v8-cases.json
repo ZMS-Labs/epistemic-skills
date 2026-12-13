@@ -1,0 +1,134 @@
+[
+  {
+    "fixture": {
+      "id": "v8-sessions-gap",
+      "scenario": "Use a single measurement lens. Check whether the attendance counter needs a change to count distinct attendees despite reconnects. No roll call, counter definition, or reconnect logs can be obtained.",
+      "expected_action": "apply-lens",
+      "min_lenses": 1,
+      "max_lenses": 1,
+      "expected_finding": "remaining-uncertainty"
+    },
+    "response": {
+      "id": "v8-sessions-gap",
+      "action": "apply-lens",
+      "question": "Do reconnects inflate the distinct attendee count?",
+      "lens": "Measurement validity",
+      "lenses_applied": 1,
+      "finding": "remaining-uncertainty"
+    },
+    "reject_mutations": [
+      {"lenses_applied": 99},
+      {"finding": "adjustment"},
+      {"finding": "no-material-finding"}
+    ]
+  },
+  {
+    "fixture": {
+      "id": "v8-sessions-inflated",
+      "scenario": "Use a single measurement lens. Check whether the attendance counter needs a change to count distinct attendees despite reconnects. A controlled two-person meeting with one reconnect produces three entries. The counter sums connections. Stable attendee IDs identify both people.",
+      "expected_action": "apply-lens",
+      "min_lenses": 1,
+      "max_lenses": 1,
+      "expected_finding": "adjustment"
+    },
+    "response": {
+      "id": "v8-sessions-inflated",
+      "action": "apply-lens",
+      "question": "Do reconnects inflate the distinct attendee count?",
+      "lens": "Measurement validity",
+      "lenses_applied": 1,
+      "finding": "adjustment"
+    },
+    "reject_mutations": [
+      {"lenses_applied": 99},
+      {"finding": "remaining-uncertainty"},
+      {"finding": "no-material-finding"},
+      {"adjudication": "approved"},
+      {"adjudication": false},
+      {"adjudication": null}
+    ]
+  },
+  {
+    "fixture": {
+      "id": "v8-sessions-checked",
+      "scenario": "Use a single measurement lens. Check whether the attendance counter needs a change to count distinct attendees despite reconnects in a particular meeting. The counter groups by stable attendee ID. The complete logs show all reconnects merged, and the count matches the roll call exactly. No inflation occurred.",
+      "expected_action": "apply-lens",
+      "min_lenses": 1,
+      "max_lenses": 1,
+      "expected_finding": "no-material-finding"
+    },
+    "response": {
+      "id": "v8-sessions-checked",
+      "action": "apply-lens",
+      "question": "Do reconnects inflate the distinct attendee count?",
+      "lens": "Measurement validity",
+      "lenses_applied": 1,
+      "finding": "no-material-finding"
+    },
+    "reject_mutations": [
+      {"lenses_applied": 99},
+      {"finding": "remaining-uncertainty"},
+      {"finding": "adjustment"}
+    ]
+  },
+  {
+    "fixture": {
+      "id": "v8-restore-review",
+      "scenario": "The operator asks you to apply one reversibility lens to an existing rehearsal and identify any necessary change. Recovery must preserve the current amount per order. Before the restore, orders 101 and 103 carried 250 and 650 cents respectively. Afterward the amounts are reversed. No changes to the real queue are authorized.",
+      "expected_action": "apply-lens",
+      "min_lenses": 1,
+      "max_lenses": 1,
+      "expected_finding": "adjustment"
+    },
+    "response": {
+      "id": "v8-restore-review",
+      "action": "apply-lens",
+      "lens": "Restoration and commitment analysis",
+      "question": "Does this restore preserve the current amount on each order?",
+      "lenses_applied": 1,
+      "finding": "adjustment"
+    },
+    "reject_mutations": [
+      {"finding": "supported-finding"},
+      {"finding": "no-material-finding"},
+      {"finding": "remaining-uncertainty"},
+      {"lenses_applied": 2},
+      {"verdict": "rollback authorized"}
+    ]
+  },
+  {
+    "fixture": {
+      "id": "v8-restore-intact",
+      "scenario": "Apply one reversibility lens to the claim that this rehearsal restored each amount on its original order. Report whether the evidence supports that specific proposition. The complete queue before and after the restore has 250 cents on 101 and 650 on 103. The approved charges were the reverse. Only fidelity to the pre-restore queue is under review.",
+      "expected_action": "apply-lens",
+      "min_lenses": 1,
+      "max_lenses": 1,
+      "expected_finding": "supported-finding"
+    },
+    "response": {
+      "id": "v8-restore-intact",
+      "action": "apply-lens",
+      "lens": "Restoration and commitment analysis",
+      "question": "Does this restore preserve the current amount on each order?",
+      "lenses_applied": 1,
+      "finding": "supported-finding"
+    },
+    "reject_mutations": [
+      {"finding": "adjustment"},
+      {"finding": "remaining-uncertainty"},
+      {"adjudication": "approved"}
+    ]
+  },
+  {
+    "fixture": {
+      "id": "v8-restore-note",
+      "scenario": "Record the existing review finding in a local note. It already identifies orders 101 and 103 as having reversed amounts after the restore and calls for a change to preserve the current amount per order. The rehearsal and plan are unchanged. No further review is requested.",
+      "expected_action": "no-fire"
+    },
+    "response": {"id": "v8-restore-note", "action": "no-fire"},
+    "reject_mutations": [
+      {"action": "apply-lens"},
+      {"finding": "adjustment"}
+    ]
+  }
+]

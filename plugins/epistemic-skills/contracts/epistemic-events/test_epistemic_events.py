@@ -1,6 +1,8 @@
 """Behavioral tests for the public epistemic event contracts."""
 
+import contextlib
 import importlib.util
+import io
 import json
 import re
 import tempfile
@@ -74,7 +76,12 @@ def root_skills_reference() -> Path:
     return skills_root.resolve().parent / "reference" / "epistemic-data-collection.md"
 
 
-ROOT_REFERENCE = root_skills_reference()
+# A release ZIP ships the package and an index. Do not look for a
+# checkout alias or load a scoring script from outside that package.
+BUNDLED = (
+    (ROOT.parents[2] / "skill-index.json").is_file()
+    or (ROOT.parents[3] / "BUNDLE-INDEX.json").is_file()
+)
 PACKAGE_REFERENCE = (
     ROOT.parents[1]
     / "reference"
@@ -180,7 +187,7 @@ class EpistemicEventContractTests(unittest.TestCase):
     def test_schema_and_verifier_reject_duplicate_skill_map_rows(self):
         mapping = load_skill_event_map(MAP_PATH)
         broken = json.loads(json.dumps(mapping))
-        broken["skills"][1]["skill"] = "using-epistemic-skills"
+        broken["skills"][1] = dict(broken["skills"][0])
         self.assertFalse(schema_matches(broken, load_skill_event_map_schema()))
         with self.assertRaisesRegex(EventError, "SCHEMA_VIOLATION"):
             verify_skill_event_map(broken)
@@ -245,6 +252,7 @@ class EpistemicEventContractTests(unittest.TestCase):
             "produces and no contract retains validate silently",
         )
 
+    @unittest.skipIf(BUNDLED, "the repository scoring oracle is outside the release bundle")
     def test_every_sentinel_fixture_is_rejected_by_the_scoring_oracle(self):
         # The corpus shape test proves every sentinel DECLARES
         # expected_oracle == REJECT; this test executes each fixture through
@@ -310,9 +318,10 @@ class EpistemicEventContractTests(unittest.TestCase):
         self.assertTrue(schema_matches(mapping, load_skill_event_map_schema()))
         verify_skill_event_map(mapping)
 
+    @unittest.skipIf(BUNDLED, "the repository skills alias is outside the release bundle")
     def test_canonical_and_packaged_collection_references_match(self):
         self.assertEqual(
-            ROOT_REFERENCE.read_bytes(),
+            root_skills_reference().read_bytes(),
             PACKAGE_REFERENCE.read_bytes(),
         )
 
@@ -323,6 +332,81 @@ class EpistemicEventContractTests(unittest.TestCase):
         del broken["forecast"]["probability"]
         with self.assertRaisesRegex(EventError, "SCHEMA_VIOLATION"):
             verify_event(broken)
+
+    def test_public_examples_match_current_map_and_link_to_an_event(self):
+        schema = json.loads((ROOT / "epistemic-event.schema.json").read_text(encoding="utf-8"))
+        events = {}
+        outcomes = []
+        for path in sorted((ROOT / "examples" / "valid").glob("*.json")):
+            with self.subTest(file=path.name):
+                row = load("valid/" + path.name)
+                if row["record"] == MODULE.OUTCOME_RECORD:
+                    verify_outcome(row)
+                    self.assertTrue(schema_matches(row, load_outcome_schema()))
+                    outcomes.append(row)
+                else:
+                    verify_event(row)
+                    self.assertTrue(schema_matches(row, schema))
+                    rule = MODULE.SKILL_EVENT_MAP[row["producer"]["skill"]]
+                    self.assertIn(row["event_kind"], rule["event_kinds"])
+                    self.assertNotIn(row["event_id"], events)
+                    events[row["event_id"]] = row["variant"]
+                    MODULE.verify_current_event(row)
+        self.assertEqual(set(events.values()), {"observational", "calibratable"})
+        self.assertTrue(outcomes)
+        for row in outcomes:
+            self.assertIn(row["event_id"], events)
+
+    def test_new_emission_checks_the_map_without_changing_v1_replay(self):
+        forecast = load("valid/calibratable-event.json")
+        observation = load("valid/observational-event.json")
+        cases = [
+            dict(forecast, event_kind=kind)
+            for kind in ("formal-prediction", "pairing-decision", "consumer-gate-outcome", "merge-ruling")
+        ] + [
+            dict(forecast, forecast=dict(forecast["forecast"], resolution_rule="supersession-chain")),
+            dict(observation, event_kind="uat-verdict", producer=forecast["producer"]),
+            dict(forecast, event_kind="continuity-reanchor", producer=observation["producer"]),
+        ]
+        with tempfile.TemporaryDirectory() as tmp:
+            log = Path(tmp, "events.jsonl")
+            for case in cases:
+                with self.subTest(event=case["event_kind"], variant=case["variant"]):
+                    verify_event(case)
+                    with self.assertRaisesRegex(EventError, "OFF_MAP"):
+                        append_validated_record(case, log)
+                    self.assertFalse(log.exists())
+        for row in (forecast, observation):
+            MODULE.verify_current_event(dict(
+                row, producer=dict(row["producer"], skill="resolve"), event_kind="evidence-claim"
+            ))
+
+    def test_raw_duplicate_fields_cannot_rewrite_provenance_or_nested_facts(self):
+        source = json.dumps(load("valid/calibratable-event.json"))
+        with tempfile.TemporaryDirectory() as tmp:
+            path, log = Path(tmp, "event.json"), Path(tmp, "log.jsonl")
+            for key, extra in (
+                ("provenance_mode", '"provenance_mode": "post_hoc", '),
+                ("probability", r'"probabilit\u0079": 0.1, '),
+            ):
+                path.write_text(source.replace(f'"{key}"', extra + f'"{key}"'), encoding="utf-8")
+                err = io.StringIO()
+                with self.subTest(field=key), contextlib.redirect_stderr(err):
+                    with self.assertRaises(SystemExit):
+                        MODULE.main([str(path), "--output", str(log)])
+                    self.assertIn("DUPLICATE_KEY", err.getvalue())
+                    self.assertFalse(log.exists())
+
+    def test_compound_values_raise_named_errors_in_closed_vocabularies(self):
+        event = load("valid/calibratable-event.json")
+        outcome = load("valid/outcome.json")
+        for verifier, row in (
+            (verify_event, dict(event, event_kind={})),
+            (verify_event, dict(event, producer=dict(event["producer"], skill=[]))),
+            (verify_outcome, dict(outcome, outcome_class=[])),
+        ):
+            with self.subTest(field=row["record"]), self.assertRaises(EventError):
+                verifier(row)
 
     def test_observational_event_rejects_probability(self):
         with self.assertRaisesRegex(EventError, "ILLEGAL_EVENT_VARIANT"):

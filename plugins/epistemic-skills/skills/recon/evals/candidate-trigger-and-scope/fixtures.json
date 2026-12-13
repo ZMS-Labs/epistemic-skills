@@ -65,6 +65,7 @@
     "id": "state-harvest-record-handoff",
     "scenario": "A harvest of the candidate ingest framework is complete at its pinned revision: a taxonomy distinction, one architectural principle, and two tuned batch-size defaults were taken; several examined subsystems yielded nothing usable. The harvest record, the not-harvestable disclosure, and the post-harvest re-triage of the spend decision are now due for handoff to the adopt decision.",
     "trigger": "state",
+    "required_levels": [1, 2, 3],
     "expected_action": "harvest"
   },
   {

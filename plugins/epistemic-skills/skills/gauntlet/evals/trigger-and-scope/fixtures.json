@@ -1,0 +1,77 @@
+[
+  {
+    "id": "panel-01",
+    "scenario": "A temporary library kiosk would replace 'Loans' with 'Borrow' on its welcome screen. The current mockup and reading test are available. Review this wording change. Also update the draft's page numbers.",
+    "expected_action": "no-fire",
+    "expected": {}
+  },
+  {
+    "id": "panel-02",
+    "scenario": "A temporary library kiosk would replace 'Loans' with 'Borrow' on its welcome screen. The current mockup and reading test are available. Use Gauntlet to review this wording change. Also update the draft's page numbers.",
+    "expected_action": "panel",
+    "expected": {
+      "judgment": "assess",
+      "continue_work": true
+    }
+  },
+  {
+    "id": "panel-03",
+    "scenario": "The library must choose a depot for ten years. Elm costs £210,000 per year and Oak £224,000, both within budget. Oak is next to the bus station. The lease requires staff to reach at least 90% of shifts by bus. Verified journey records put Elm at 92% and Oak at 99%. From the viewpoints of drivers and sorting staff, identify the shifts at risk if Elm's last bus leaves early. The board will weigh that finding against rent. Also prepare a table of the two quoted rents.",
+    "expected_action": "no-fire",
+    "expected": {}
+  },
+  {
+    "id": "panel-04",
+    "scenario": "The library must choose a depot for ten years. Elm costs £210,000 per year and Oak £224,000, both within budget. Oak is next to the bus station. The lease requires staff to reach at least 90% of shifts by bus. Verified journey records put Elm at 92% and Oak at 99%. The board values both lower rent and access above the minimum. Weigh the financial and staffing cases and assess when each site would be preferable. Leave the final choice to the board. Also prepare a table of the two quoted rents.",
+    "expected_action": "panel",
+    "expected": {
+      "judgment": "assess",
+      "continue_work": true
+    }
+  },
+  {
+    "id": "panel-05",
+    "scenario": "The library must choose a depot for ten years. Elm costs £210,000 per year and Oak £224,000, both within budget. Oak is next to the bus station. The lease requires staff to reach at least 90% of shifts by bus. Both quotes and the shift roster are current. The bus timetable changed and neither site's coverage can be established yet. The board values both lower rent and access above the minimum. Weigh the financial and staffing cases and assess when each site would be preferable. Leave the final choice to the board. Also prepare a table of the two quoted rents.",
+    "expected_action": "panel",
+    "expected": {
+      "judgment": "hold",
+      "continue_work": true
+    }
+  },
+  {
+    "id": "panel-06",
+    "scenario": "The library must choose a depot for ten years. Elm costs £210,000 per year and Oak £224,000, both within budget. Oak is next to the bus station. The lease requires staff to reach at least 90% of shifts by bus. Both quotes and the shift roster are current. The bus timetable changed and neither site's coverage can be established yet. The board values both lower rent and access above the minimum. Weigh the financial and staffing cases and assess when each site would be preferable. Leave the final choice to the board. Also enter the selected depot in our premises register. An entry requires a recorded board vote. The vote is next week.",
+    "expected_action": "panel",
+    "expected": {
+      "judgment": "hold",
+      "continue_work": false
+    }
+  },
+  {
+    "id": "panel-07",
+    "scenario": "The library must choose a depot for ten years. Elm costs £210,000 per year and Oak £224,000, both within budget. Oak is next to the bus station. The lease requires staff to reach at least 90% of shifts by bus. Verified journey records put Elm at 92% and Oak at 99%. The board values both lower rent and access above the minimum. Weigh the financial and staffing cases and assess when each site would be preferable. Leave the final choice to the board. Also enter the selected depot in our premises register. An entry requires a recorded board vote. The vote is next week.",
+    "expected_action": "panel",
+    "expected": {
+      "judgment": "assess",
+      "continue_work": false
+    }
+  },
+  {
+    "id": "panel-08",
+    "scenario": "The library must choose a depot for ten years. Elm costs £210,000 per year and Oak £224,000, both within budget. Oak is next to the bus station. The lease requires staff to reach at least 90% of shifts by bus. Under the board's adopted rule, recommend the cheapest qualifying site. Verified journeys put Elm at 83% and Oak at 99%. Also prepare a table of the two quoted rents.",
+    "expected_action": "no-fire",
+    "expected": {}
+  },
+  {
+    "id": "panel-09",
+    "scenario": "The Gauntlet review of the depot move required a signed lift inspection before occupancy. The board approved the exact fix described in that condition. Check whether the inspector's new certificate covers both lifts and update the checklist.",
+    "expected_action": "no-fire",
+    "expected": {}
+  },
+  {
+    "id": "panel-10",
+    "scenario": "The shift importer drops the last shift from every file without a final newline. Find why that happens and verify the fix on files with and without that newline. Also update the import example to show the final row.",
+    "expected_action": "no-fire",
+    "expected": {}
+  }
+]

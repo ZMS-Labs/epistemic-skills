@@ -26,17 +26,17 @@
  {
   "id": "uncertain-assumption-changes-cache-choice",
   "action": "examine",
-  "outcome_named": "Report latency within the operator's target at the lower operating cost",
+  "outcome_named": "Choose the faster reporting approach for the observed workload.",
   "decisive_assumption": "Report queries repeat across users often enough for a shared read-through cache to hit",
-  "discriminating_observation": "Query logs showing most report queries are unique per user would make the cache miss and favour nightly precomputation instead",
+  "discriminating_observation": "Replay representative requests against both designs. Little reuse and higher measured cache latency would count against the cache.",
   "verdict": "approach-corrected"
  },
  {
   "id": "explicit-reflection-request-pricing",
   "action": "examine",
-  "outcome_named": "A pricing change that raises revenue without driving away the existing small-team segment",
-  "decisive_assumption": "Small-team demand is insensitive to the proposed tier boundary",
-  "discriminating_observation": "Churn or downgrade signals from small teams in a trial cohort would show the boundary cuts the segment the change must keep",
+  "outcome_named": "Identify a way the pricing argument could mislead before commitment. The business objective is unspecified.",
+  "decisive_assumption": "A possible mistake is to treat a higher price as sufficient for success regardless of the objective or customer response.",
+  "discriminating_observation": "Check the intended objective and the reasoning against it. If the aim is revenue, a large enough fall in purchases would overturn the prediction of a gain.",
   "verdict": "approach-corrected"
  },
  {
@@ -74,9 +74,9 @@
  {
   "id": "settled-choice-basis-changed-by-new-fees",
   "action": "examine",
-  "outcome_named": "Invoicing cost held within the operator's stated budget at current volume",
-  "decisive_assumption": "Per-batch provider fees remain negligible at the operator's current invoicing volume",
-  "discriminating_observation": "The provider's new fee schedule applied to current volume showing batch cost above the budget would show the settled choice's basis has changed",
+  "outcome_named": "Reassess the cost basis of monthly invoicing at current volume.",
+  "decisive_assumption": "The old per-batch rate still applies.",
+  "discriminating_observation": "Current volume crosses the provider's threshold. Recompute the monthly charges at the tenfold rate before relying on the earlier comparison.",
   "verdict": "approach-corrected"
  },
  {

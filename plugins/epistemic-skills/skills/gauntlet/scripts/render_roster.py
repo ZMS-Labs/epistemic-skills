@@ -9,8 +9,12 @@ Generates:
   roster/arbitrators-and-specialists.md, generative-counterfactual.md   (persona-card views,
       same ## <id> card format the Workflow injects as {{PERSONA_SPEC}})
   roster/INDEX.md   (role/lifecycle-separated counts + capability map — the only place counts live)
+  reference/lens-methods.md at package level (current procedures for focused review)
 
-Usage: python render_roster.py [--check]   (--check: exit 1 if any generated file is stale)
+Usage: python render_roster.py [--check | --lens ID]
+  Without arguments, update generated views. --check exits 1 on stale views
+  and 2 when the inputs or destinations need attention.
+  --lens prints a single available card from the registry without writing views.
 Stdlib only.
 """
 from __future__ import annotations
@@ -42,6 +46,41 @@ def load():
     return reg, reg["entries"]
 
 
+def current_card(entries, lens_id):
+    """Look up an exact ID without ranking candidates or following retired aliases."""
+    matches = [e for e in entries if e["id"] == lens_id]
+    if not matches:
+        raise ValueError(f"unknown lens ID {lens_id!r}")
+    if len(matches) != 1:
+        raise ValueError(f"ambiguous lens ID {lens_id!r}")
+    entry = matches[0]
+    if entry["status"] != "available":
+        raise ValueError(f"lens {lens_id!r} is {entry['status']}, unavailable for current use")
+    if entry.get("schema_version") != 2:
+        raise ValueError(f"lens {lens_id!r} lacks a current method card")
+    return render_card(entry)
+
+
+def method_fields(e):
+    """The same operational fields serve panel, single-card and shared readers."""
+    method = e["method"]
+    exclusions = e["contraindications"]
+    if not isinstance(exclusions, list) or any(not isinstance(x, str) or not x.strip() for x in exclusions):
+        raise ValueError(f"invalid exclusions for {e['id']}")
+    yield f"**Method:** {e['display_name']} (family `{e['method_family']}`, mode `{e['mode']}`)"
+    yield f"**Role:** `{e['workflow_role']}`"
+    yield f"**Question:** {e['object_of_scrutiny']}"
+    if exclusions:
+        yield "**Exclusions:**\n" + "\n".join(f"- {item}" for item in exclusions) + "\n"
+    yield f"**Mechanism:** {e['causal_mechanism']}"
+    yield f"**Evidence needed:** {e['required_evidence']}"
+    yield "**Procedure:** " + " ".join(method["procedure"])
+    yield "**Possible results:** " + ", ".join(method["results"])
+    yield f"**Revise when:** {method['revision_conditions']}"
+    yield f"**Limits:** {method['limits']}"
+    yield f"**Stop and return:** {method['stop']}"
+
+
 def render_card(e):
     lines = [f"## {e['id']}"]
     tags = []
@@ -63,16 +102,7 @@ def render_card(e):
             lines.append(f"**Core heuristic (preserved for replay):** {c['heuristic']}")
         return "\n".join(lines)
     if e.get("schema_version") == 2:
-        method = e["method"]
-        lines.append(f"**Method:** {e['display_name']} (family `{e['method_family']}`, mode `{e['mode']}`)")
-        lines.append(f"**Question:** {e['object_of_scrutiny']}")
-        lines.append(f"**Mechanism:** {e['causal_mechanism']}")
-        lines.append(f"**Evidence needed:** {e['required_evidence']}")
-        lines.append("**Procedure:** " + " ".join(method["procedure"]))
-        lines.append("**Possible results:** " + ", ".join(method["results"]))
-        lines.append(f"**Revise when:** {method['revision_conditions']}")
-        lines.append(f"**Limits:** {method['limits']}")
-        lines.append(f"**Stop and return:** {method['stop']}")
+        lines.extend(method_fields(e))
     else:
         c = e["card"]
         lines.append(f"**Core heuristic:** {c['heuristic']}")
@@ -95,6 +125,32 @@ def render_group(entries, group, title, blurb):
         out.append("---\n")
         out.append(render_card(e))
         out.append("")
+    return "\n".join(out)
+
+
+def render_shared(entries):
+    """A searchable reference independent of the panel workflow and replay records."""
+    by_role = {"evaluate": "Examine a claim", "generate_options": "Generate alternatives",
+               "gate": "Check an applicable requirement", "adjudicate": "Weigh a record"}
+    current = sorted((e for e in entries if e["status"] == "available"), key=lambda e: e["id"])
+    if len({e["id"] for e in entries}) != len(entries):
+        raise ValueError("ambiguous lens ID in registry")
+    groups = {role: defaultdict(list) for role in by_role}
+    for e in current:
+        if e["schema_version"] != 2 or e["workflow_role"] not in by_role:
+            raise ValueError(f"unsupported current method {e['id']}")
+        groups[e["workflow_role"]][e["primary_capability"]].append(
+            f"[{e['display_name']}](#{e['id']})")
+    out = [HEADER, "# Lens methods", "",
+           "Find the relevant question and read its card. Check exclusions before starting.",
+           "A role describes a procedure. It grants no authority to decide or act.", ""]
+    for role, title in by_role.items():
+        out.extend([f"**{title}**", ""])
+        for capability, links in sorted(groups[role].items()):
+            out.append(f"- **{capability}** · " + " · ".join(links))
+        out.append("")
+    for e in current:
+        out.extend([f"## {e['id']}", "", "\n\n".join(method_fields(e)), ""])
     return "\n".join(out)
 
 
@@ -156,29 +212,99 @@ def render_index(reg, entries):
     return "\n".join(out)
 
 
+def first_line_is(path, title):
+    """Unrelated files with familiar names need not be UTF-8 documents."""
+    if not path.is_file():
+        return False
+    with path.open("rb") as source:
+        expected = title.encode("utf-8")
+        return source.readline(len(expected) + 2).rstrip(b"\r\n") == expected
+
+
+def shared_target():
+    """A standalone skill owns its roster. A package also supplies a shared guide."""
+    skills = ROOT.parent.parent
+    if skills.name != "skills":
+        return None
+    package = skills.parent
+    reference = package / "reference"
+    guide = reference / "lenses.md"
+    target = reference / "lens-methods.md"
+    # The event map ships with the suite even when both references go missing.
+    packaged = (package / "contracts/epistemic-events/skill-event-map.json").is_file()
+    if reference.is_symlink() or guide.is_symlink() or target.is_symlink():
+        raise ValueError("check linked lens references in the original package")
+    if first_line_is(guide, "# Shared lens methods"):
+        if "](lens-methods.md)" not in guide.read_text(encoding="utf-8"):
+            raise ValueError("restore the link to lens-methods.md in reference/lenses.md")
+        return target
+    # A generated directory left without its guide must never pass as standalone.
+    if packaged or first_line_is(target, HEADER.rstrip()):
+        raise ValueError("restore reference/lenses.md and its link to lens-methods.md")
+    return None
+
+
+def view_changes(reg, entries):
+    """Inspect one registry snapshot and every destination before any updates."""
+    if ROOT.is_symlink():
+        raise ValueError("check the roster in the original skill")
+    outputs = {ROOT / fname: render_group(entries, group, title, blurb)
+               for group, (fname, title, blurb) in GROUP_FILES.items()}
+    outputs[ROOT / "INDEX.md"] = render_index(reg, entries)
+    shared = shared_target()
+    if shared:
+        outputs[shared] = render_shared(entries)
+
+    pending = {}
+    for path, content in outputs.items():
+        if path.is_symlink() or (path.exists() and not path.is_file()):
+            raise ValueError(f"cannot update linked or non-file destination {path.name}")
+        current = path.read_text(encoding="utf-8") if path.exists() else None
+        if current == content:
+            continue
+        # All views have the generator marker, a blank line and a distinct title.
+        if current is not None and (path.stat().st_nlink != 1 or
+                                    current.splitlines()[:3] != content.splitlines()[:3]):
+            raise ValueError(f"preserve {path.name} and restore the original generated file")
+        pending[path] = current, content
+    scope = "roster and lens-methods.md" if shared else "roster only, shared references unchecked"
+    return scope, pending
+
+
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--check", action="store_true", help="verify generated files are fresh; exit 1 if stale")
+    mode = ap.add_mutually_exclusive_group()
+    mode.add_argument("--check", action="store_true", help="verify generated files are fresh; exit 1 if stale")
+    mode.add_argument("--lens", action="append", metavar="ID",
+                      help="print one available method card by exact ID without updating files")
     args = ap.parse_args()
-    reg, entries = load()
-    outputs = {}
-    for group, (fname, title, blurb) in GROUP_FILES.items():
-        outputs[ROOT / fname] = render_group(entries, group, title, blurb)
-    outputs[ROOT / "INDEX.md"] = render_index(reg, entries)
-    stale = []
-    for path, content in outputs.items():
-        current = path.read_text(encoding="utf-8") if path.exists() else None
-        if current != content:
-            if args.check:
-                stale.append(path.name)
-            else:
-                path.write_text(content, encoding="utf-8")
-                print(f"rendered {path.name}")
-    if args.check:
-        if stale:
-            print(f"STALE generated views (re-run render_roster.py): {stale}", file=sys.stderr)
-            return 1
-        print("generated views fresh")
+    try:
+        reg, entries = load()
+        if args.lens is not None:
+            if len(args.lens) != 1:
+                ap.error("provide exactly one --lens ID")
+            print(current_card(entries, args.lens[0]))
+            return 0
+        scope, pending = view_changes(reg, entries)
+        if args.check:
+            if pending:
+                stale = [path.name for path in pending]
+                print(f"STALE generated views (re-run render_roster.py): {stale}", file=sys.stderr)
+                return 1
+            print(f"generated views fresh ({scope})")
+            return 0
+        for path, (previous, content) in pending.items():
+            with path.open("x" if previous is None else "r+", encoding="utf-8") as stream:
+                if previous is not None:
+                    if stream.read() != previous:
+                        raise ValueError(f"{path.name} changed during generation")
+                    stream.seek(0)
+                stream.write(content)
+                stream.truncate()
+            print(f"rendered {path.name}")
+    except (OSError, ValueError, KeyError, TypeError) as error:
+        ap.error(str(error))
+
     return 0
 
 

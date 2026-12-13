@@ -26,6 +26,10 @@ You do not need to run a release ceremony for a documentation correction.
 The [maintainer guide](docs/MAINTAINING.md) explains generated files and wiki
 publication; [CI coverage](docs/actions-tier.md) explains what hosted checks add.
 
+For a method change, [review what earns its place](docs/MAINTAINING.md#review-the-shape-of-the-suite).
+Explain what goes wrong today, why the nearest simpler option falls short,
+and which ordinary task should still finish without extra work.
+
 ## Ordinary contributions do not require the whole arc
 
 A contributor fixing a typo, changing local copy or styling, renaming a private

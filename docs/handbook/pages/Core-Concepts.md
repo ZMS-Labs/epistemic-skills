@@ -1,4 +1,4 @@
-> **Applies to:** epistemic-skills v7.3.0.
+> **Applies to:** epistemic-skills v8.0.0.
 
 # Five ideas that make the methods useful
 
@@ -20,7 +20,7 @@ A decision record, review verdict, or successful probe is evidence to use within
 
 Reuse an applicable diagnosis, user answer, ADR, or verification result instead of reproducing it to demonstrate process. Recheck the facts the next action relies on when the revision, environment, or underlying condition may have changed.
 
-A historical result remains evidence about its original subject. Preserve it rather than editing its wording into a pass for a newer version.
+Preserve the original result when you revise a method. [Replaying saved answers](Testing-and-Evaluations.md#check-the-source-locally) can show how a new scoring rule treats them. Only fresh answers can show how a model responds to changed instructions.
 
 ### 5. Return the contribution to the task
 

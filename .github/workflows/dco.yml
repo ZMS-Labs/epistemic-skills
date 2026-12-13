@@ -1,15 +1,12 @@
 name: DCO
 
-on:
-  pull_request_target:
+"on":
+  pull_request:
     # ready_for_review included so a PR opened as draft gets its DCO check
     # the moment it becomes a real candidate.
     types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
 
-# `pull_request_target` runs in the context of the BASE branch, so `github.ref`
-# is `refs/heads/main` for every pull request -- a group keyed on it would make
-# one PR's DCO run cancel an unrelated PR's. Key on the pull request number, so
-# only a newer revision of the SAME pull request supersedes.
+# Only a new event for the same pull request supersedes a check.
 concurrency:
   group: dco-${{ github.event.pull_request.number }}
   cancel-in-progress: true
@@ -34,14 +31,15 @@ jobs:
           # Full history: classifying a merge commit needs its parents and their
           # merge base, which a shallow clone does not have.
           fetch-depth: 0
-      # Fetch the pull request's OBJECTS so the checker can decide whether each
-      # merge commit authored content. This fetches data only -- no code from the
-      # pull request is executed by this job, which is what pull_request_target
-      # requires. Without it every merge would be unverifiable and fail closed.
+      # The checker comes from the base. It needs the PR objects to
+      # distinguish a clean merge from a hand-written conflict resolution.
       - name: Fetch pull-request objects (no checkout, no execution)
+        env:
+          EXPECTED_HEAD: ${{ github.event.pull_request.head.sha }}
         run: |
           git fetch --no-tags --quiet origin \
             "refs/pull/${{ github.event.pull_request.number }}/head"
+          test "$(git rev-parse FETCH_HEAD)" = "$EXPECTED_HEAD"
       - name: DCO checker self-test (planted RED controls)
         run: python .github/scripts/check_dco.py --self-test
       - name: Require author-matching Signed-off-by lines

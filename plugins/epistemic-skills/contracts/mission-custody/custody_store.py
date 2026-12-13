@@ -6,6 +6,7 @@ import hashlib
 import json
 import os
 import tempfile
+from contextlib import contextmanager
 from pathlib import Path
 
 from verify_mission_custody import (
@@ -122,6 +123,30 @@ class MissionStore:
     def _path_for(self, revision: int) -> Path:
         return self.checkpoints_dir / f"r{revision:08d}.json"
 
+    @contextmanager
+    def artifact_writer(self):
+        """One local file update per mission. Never wait or delay an operator stop."""
+        fd = None
+        try:
+            try:
+                if os.name == "nt":
+                    # The OS removes this exclusive name when the handle closes,
+                    # including on process exit. No check-then-delete recovery.
+                    fd = os.open(self.mission_dir / ".artifact-write.lock",
+                                 os.O_CREAT | os.O_EXCL | os.O_TEMPORARY | os.O_WRONLY, 0o600)
+                else:
+                    import fcntl
+                    fd = os.open(self.mission_dir, os.O_RDONLY)
+                    fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except (FileExistsError, BlockingIOError) as exc:
+                raise StoreError("mission file writer busy, inspect current work before retrying") from exc
+            except (ImportError, OSError) as exc:
+                raise StoreError(f"mission file writer unavailable or busy: {exc}") from exc
+            yield
+        finally:
+            if fd is not None:
+                os.close(fd)
+
     def _declarations_inherited(self, record: dict,
                                 existing: list[Path]) -> bool:
         """True when this checkpoint's eight envelope declarations are
@@ -163,6 +188,8 @@ class MissionStore:
         errors = validate_record(record, declaration_content=not inherited)
         if errors:
             raise StoreError(f"invalid checkpoint: {errors[:3]}")
+        if record["record"] != "checkpoint@1":
+            raise StoreError("expected checkpoint@1")
         revision = record["revision"]
         expected_rev = len(existing) + 1
         if revision != expected_rev:
@@ -286,6 +313,8 @@ class MissionStore:
                         f"bytes were altered after it was written. Do not read "
                         f"this as a stale reader: {skew}")
                 raise ChainBroken(f"{path.name}: invalid: {errors[:3]}")
+            if record["record"] != "checkpoint@1":
+                raise ChainBroken(f"{path.name}: expected checkpoint@1")
             if record.get("revision") != expected_revision:
                 raise ChainBroken(
                     f"{path.name}: contains revision "
@@ -305,11 +334,13 @@ class MissionStore:
         errors = validate_record(record)
         if errors:
             raise StoreError(f"invalid receipt: {errors[:3]}")
+        if record["record"] != "receipt@1":
+            raise StoreError("expected receipt@1")
         path = self.receipt_path(record["request_id"])
         if path.exists():
             raise StoreError(
                 f"receipt already exists for request_id {record['request_id']!r}")
-        atomic_write_json(path, record)
+        atomic_write_json(path, record, exclusive=True)
         return path
 
     def load_receipts(self) -> list[dict]:

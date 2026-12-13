@@ -34,11 +34,11 @@
     {"family": "P2", "status": "not-applicable", "modules": [], "reason": "No data representation changes inside the boundary."},
     {"family": "P3", "status": "not-applicable", "modules": [], "reason": "No concurrent history changes inside the boundary."},
     {"family": "P4", "status": "not-applicable", "modules": [], "reason": "No replicated state exists inside the boundary."},
-    {"family": "P5", "status": "fired", "modules": ["dependability-fault-models@1.0.0"], "reason": "Recovery time is an authorized objective."},
+    {"family": "P5", "status": "fired", "modules": ["dependability-fault-models"], "reason": "Recovery time is an authorized objective."},
     {"family": "P6", "status": "not-applicable", "modules": [], "reason": "The trust boundary and authorities do not change."},
     {"family": "P7", "status": "not-applicable", "modules": [], "reason": "Capacity and resource bounds are outside the question."},
     {"family": "P8", "status": "not-applicable", "modules": [], "reason": "No probabilistic or numerical claim bears load."},
-    {"family": "P9", "status": "fired", "modules": ["decision-theory-multiobjective@1.0.0"], "reason": "The synthesis applies an operator-authorized constraint rule."}
+    {"family": "P9", "status": "fired", "modules": ["decision-theory-multiobjective"], "reason": "The synthesis applies an operator-authorized constraint rule."}
   ],
   "derivations": [
     {

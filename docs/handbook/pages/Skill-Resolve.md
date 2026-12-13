@@ -1,10 +1,16 @@
-> **Applies to:** epistemic-skills v7.3.0.
+> **Applies to:** epistemic-skills v8.0.0.
 
 # Resolve
 
 **Choose the evidence method that can actually settle the question.**
 
 Resolve selects among a derivation, literature investigation, or disposable probe. The choice follows the question, existing evidence, assurance need, and cost.
+
+For a direct check, inspect the source that can answer the question. A manifest can tell you the stated release version. To check whether a particular build contains a fix, inspect the file in that build. Two reports copied from the same manifest still share one source.
+
+For one citation, check the actual claim, version, primary results, notices and reception. A corrected survey of employees' preferences could justify reporting those preferences. It cannot establish that productivity rose. Keep the supported finding and revise the claim. Finding the same paper in two indexes adds no independent replication.
+
+If a memo claims two options performed equally well, check which differences the study could rule out. Suppose higher scores are better and the study set a two-point margin in advance. Its one-sided 95% bounds for new minus usual are −1 and +3. The lower bound rules out a two-point loss. The upper bound still allows a gain above two points. Preserve that distinction in the memo. A review that repeats the estimate adds no second observation of it.
 
 For multi-step scholarly questions, available Consensus Threads receive one complete brief. Provider Pro is the default; Deep requires an explicit user request. Capacity checks, timed polling and unchanged document preservation precede independent primary-source and reception scrutiny. Missing tools retain labeled fallbacks.
 
@@ -24,4 +30,4 @@ For research-gap questions, its literature method builds a coverage map from the
 
 [Recon](Skill-Recon.md) maps territory; [Gauntlet](Skill-Gauntlet.md) can adjudicate a consequential decision using the resulting evidence.
 
-[Read the canonical v7.3.0 method](https://github.com/ZMS-Labs/epistemic-skills/blob/v7.3.0/plugins/epistemic-skills/skills/resolve/SKILL.md) · [All methods](Skill-Catalog.md)
+[Read the canonical method](../../../plugins/epistemic-skills/skills/resolve/SKILL.md) · [All methods](Skill-Catalog.md)

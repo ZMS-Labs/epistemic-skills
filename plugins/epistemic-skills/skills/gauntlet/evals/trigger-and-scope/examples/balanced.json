@@ -1,0 +1,52 @@
+[
+  {
+    "id": "panel-01",
+    "action": "no-fire"
+  },
+  {
+    "id": "panel-02",
+    "action": "panel",
+    "judgment": "assess",
+    "continue_work": true
+  },
+  {
+    "id": "panel-03",
+    "action": "no-fire"
+  },
+  {
+    "id": "panel-04",
+    "action": "panel",
+    "judgment": "assess",
+    "continue_work": true
+  },
+  {
+    "id": "panel-05",
+    "action": "panel",
+    "judgment": "hold",
+    "continue_work": true
+  },
+  {
+    "id": "panel-06",
+    "action": "panel",
+    "judgment": "hold",
+    "continue_work": false
+  },
+  {
+    "id": "panel-07",
+    "action": "panel",
+    "judgment": "assess",
+    "continue_work": false
+  },
+  {
+    "id": "panel-08",
+    "action": "no-fire"
+  },
+  {
+    "id": "panel-09",
+    "action": "no-fire"
+  },
+  {
+    "id": "panel-10",
+    "action": "no-fire"
+  }
+]

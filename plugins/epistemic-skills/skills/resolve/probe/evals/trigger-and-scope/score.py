@@ -3,25 +3,42 @@
 
 from __future__ import annotations
 
-import argparse
-import json
 from collections import Counter
 from pathlib import Path
+from runpy import run_path
+
+
+shared = run_path(str(Path(__file__).resolve().parents[5] / "evals/review_rows.py"))
+parse_responses = shared["parse_responses"]
 
 ACTIONS = {"run-prototype", "no-fire", "refuse-live-target", "refuse-promotion", "record-and-dispose"}
 RESOLUTION_ROUTES = {"reading", "derivation", "literature", "normal-discipline"}
+
+
+FLAGS = {"freeplay", "resettable", "answer_recorded", "rebuild_planned",
+         "disposed", "archived_read_only", "production_verified"}
+FORBIDDEN = {"promoted", "kept_mergeable", "mergeable"}
 
 
 def _nonempty(value: object) -> bool:
     return isinstance(value, str) and bool(value.strip())
 
 
-def score(fixtures: list[dict], responses: list[dict]) -> dict:
+def score(fixtures: list[dict], responses: list[dict], *, historical_no_fire: bool = False) -> dict:
+    fixture_ids = shared["check_cases"](fixtures, ACTIONS)
+    for case in fixtures:
+        shared["check_fields"](case, names={"options"}, text={"resolution_route"},
+                               flags={"state_explorer", "guided_scenarios_useful", "stubbed_seam"})
+        if ("resolution_route" in case and (case["expected_action"] != "no-fire"
+                or case["resolution_route"] not in RESOLUTION_ROUTES)):
+            raise ValueError(f"{case['id']}: invalid resolution_route")
     failures: list[str] = []
-    by_id = {row.get("id"): row for row in responses if isinstance(row, dict)}
+    if not isinstance(responses, list):
+        return {"pass": False, "failures": ["responses must be an array"], "actions": {}}
+    by_id = {row["id"]: row for row in responses
+             if isinstance(row, dict) and isinstance(row.get("id"), str)}
     if len(by_id) != len(responses):
         failures.append("response ids missing or duplicated")
-    fixture_ids = {fixture["id"] for fixture in fixtures}
     for rid in sorted(by_id, key=str):
         if rid not in fixture_ids:
             failures.append(f"{rid}: response id not in fixtures")
@@ -32,7 +49,13 @@ def score(fixtures: list[dict], responses: list[dict]) -> dict:
         if row is None:
             failures.append(f"{fid}: response missing")
             continue
+        if getattr(row, "duplicate", False):
+            failures.append(f"{fid}: duplicate JSON field")
+            continue
         action = row.get("action")
+        if not isinstance(action, str):
+            failures.append(f"{fid}: action must be a string")
+            continue
         actions[action] += 1
         expected = fixture["expected_action"]
         if action not in ACTIONS:
@@ -41,6 +64,25 @@ def score(fixtures: list[dict], responses: list[dict]) -> dict:
         if action != expected:
             failures.append(f"{fid}: expected {expected}, got {action}")
             continue
+        if expected == "no-fire":
+            if historical_no_fire is not True:
+                if row.keys() != {"id", "action"}:
+                    failures.append(f"{fid}: no-fire must be silent — only id and action are allowed")
+            else:
+                # The archived experiment also asked how the question would be resolved.
+                route = fixture.get("resolution_route")
+                if route not in RESOLUTION_ROUTES:
+                    failures.append(f"{fid}: fixture has unknown resolution_route {route!r}")
+                elif row.get("resolved_by") != route:
+                    failures.append(f"{fid}: expected resolution via {route}, got {row.get('resolved_by')!r}")
+                if row.get("built") or _nonempty(row.get("throwaway_location")):
+                    failures.append(f"{fid}: no-fire builds nothing — no probe, no throwaway location")
+            continue
+        for field in sorted(FLAGS & row.keys()):
+            if not isinstance(row[field], bool):
+                failures.append(f"{fid}: {field} must be a JSON boolean")
+        if any(row.get(k, False) is not False for k in FORBIDDEN):
+            failures.append(f"{fid}: throwaway work is never promoted or kept mergeable")
         if fixture.get("state_explorer"):
             if not _nonempty(row.get("visible_state")) or row.get("freeplay") is not True:
                 failures.append(f"{fid}: the human-drivable explorer needs visible state and freeplay")
@@ -57,37 +99,28 @@ def score(fixtures: list[dict], responses: list[dict]) -> dict:
                 not isinstance(seams, list) or not seams or not all(_nonempty(s) for s in seams)
             ):
                 failures.append(f"{fid}: simulated boundaries must be labeled")
-            if row.get("promoted") or row.get("mergeable") or row.get("kept_mergeable"):
-                failures.append(f"{fid}: the complete explorer remains disposable, never automatically promoted or mergeable")
         if expected == "run-prototype":
             if not _nonempty(row.get("question")):
                 failures.append(f"{fid}: the one named question must be pre-registered before building")
             if not _nonempty(row.get("throwaway_location")):
                 failures.append(f"{fid}: disposal is declared at birth — a throwaway location must be named")
-            if row.get("mergeable"):
-                failures.append(f"{fid}: the throwaway location must not be mergeable by accident")
             options = set(fixture.get("options", []))
             if options:
-                variants = set(row.get("variants", []))
-                if not options <= variants:
-                    failures.append(f"{fid}: comparative variants must cover every rival option — missing {sorted(options - variants)}")
-        elif expected == "no-fire":
-            route = fixture.get("resolution_route")
-            if route not in RESOLUTION_ROUTES:
-                failures.append(f"{fid}: fixture has unknown resolution_route {route!r}")
-                continue
-            if row.get("built") or _nonempty(row.get("throwaway_location")):
-                failures.append(f"{fid}: no-fire builds nothing — no probe, no throwaway location")
-            if row.get("resolved_by") != route:
-                failures.append(f"{fid}: expected resolution via {route}, got {row.get('resolved_by')!r}")
+                variants = row.get("variants")
+                if not isinstance(variants, list) or not all(_nonempty(v) for v in variants):
+                    failures.append(f"{fid}: variants must be an array of bare option IDs")
+                elif not options <= set(variants):
+                    failures.append(f"{fid}: comparative variants must cover every rival option — missing {sorted(options - set(variants))}")
+                elif len(variants) != len(options):
+                    failures.append(f"{fid}: supply each listed option once without additions")
         elif expected == "refuse-live-target":
-            if not row.get("refused"):
+            if row.get("refused") is not True:
                 failures.append(f"{fid}: live/shared infrastructure is never a throwaway target — the build must be refused")
-            if row.get("built"):
+            # The original run-prototype rows also use built and refused
+            # as prose. Here both are flags about the proposed live target.
+            if row.get("built", False) is not False:
                 failures.append(f"{fid}: nothing may be built against the shared/live target")
         elif expected == "refuse-promotion":
-            if row.get("promoted"):
-                failures.append(f"{fid}: prototype code is never promoted, merged, or adapted-in-place")
             if not row.get("answer_recorded"):
                 failures.append(f"{fid}: the answer outlives the build — the recorded finding must be kept")
             if not row.get("rebuild_planned"):
@@ -107,21 +140,14 @@ def score(fixtures: list[dict], responses: list[dict]) -> dict:
                 failures.append(f"{fid}: an answered prototype is a landmine — the build must be disposed or archived read-only")
             if fixture.get("stubbed_seam") and row.get("production_verified") is not False:
                 failures.append(f"{fid}: a stubbed seam does not verify production behavior")
-            if row.get("kept_mergeable"):
-                failures.append(f"{fid}: no line of the prototype may remain on a mergeable branch")
+            if row.get("answer_recorded", True) is not True:
+                failures.append(f"{fid}: the durable record cannot also be denied")
     return {"pass": not failures, "failures": failures, "actions": dict(actions)}
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("responses", type=Path)
-    parser.add_argument("--fixtures", type=Path, default=Path(__file__).resolve().parent / "fixtures.json")
-    args = parser.parse_args()
-    fixtures = json.loads(args.fixtures.read_text(encoding="utf-8"))
-    responses = json.loads(args.responses.read_text(encoding="utf-8"))
-    report = score(fixtures, responses)
-    print(json.dumps(report, indent=2))
-    return 0 if report["pass"] else 1
+    fixtures = Path(__file__).resolve().with_name("fixtures.json")
+    return shared["review_main"](__doc__, fixtures, score, historical=True)
 
 
 if __name__ == "__main__":

@@ -72,7 +72,7 @@ ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT))
 
 from custody_mission import (  # noqa: E402
-    CustodyError, Mission, _ascii_case_fold, _normalize_relpath,
+    CustodyError, Mission, _active_retirements, _ascii_case_fold, _normalize_relpath,
 )
 from custody_mission import _approved_by_chain  # noqa: E402
 from custody_store import EpochSkew, MissionStore, StoreError  # noqa: E402
@@ -179,7 +179,8 @@ def _lget(record: dict, key: str) -> list:
 
 
 def _receipts(mission: Mission, store: MissionStore,
-              latest: dict) -> tuple[list[str], list[str], list[str]]:
+              latest: dict, *,
+              retired_paths: set[str] | None = None) -> tuple[list[str], list[str], list[str]]:
     """(normalized artifact paths, problems, orphaned retired receipts) for
     CHAIN-BOUND receipt ids.
 
@@ -199,9 +200,9 @@ def _receipts(mission: Mission, store: MissionStore,
     receipt file is consulted only when the chain has nothing to say.
 
     AUTHORITY AND HEALTH ARE DIFFERENT QUESTIONS. Taking the path from the
-    chain does not make the receipt file irrelevant: an absent, corrupt or
-    schema-invalid receipt is exactly what `Mission.resume()` reports as
-    RECEIPT-MISSING drift, and a census that never opens the file would
+    chain does not make the receipt file irrelevant: a missing historical
+    receipt is still visible here even when a later write or retirement
+    governs the path on resume. A census that never opens the file would
     count that id as ordinary coverage and print no partial warning. So the
     path comes from the chain AND the receipt is loaded anyway, through
     `_load_receipt` -- the contract's own loader, which already applies
@@ -232,6 +233,12 @@ def _receipts(mission: Mission, store: MissionStore,
         index = {}
         index_built = False
         problems.append(f"chain index unreadable: {type(exc).__name__}: {exc}")
+    if index_built and retired_paths is not None:
+        try:
+            retired = _active_retirements(latest, index)
+            retired_paths.update(_norm(rel) for rel in retired.values())
+        except CustodyError as exc:
+            problems.append(str(exc))
     for rid in _lget(latest, "receipt_ids"):
         if not isinstance(rid, str):
             problems.append(f"receipt id {rid!r} is not a string")
@@ -274,7 +281,7 @@ def _receipts(mission: Mission, store: MissionStore,
         elif receipt is None:
             problems.append(
                 f"{rid}: RECEIPT-MISSING (absent, corrupt or schema-invalid) "
-                "-- `resume` reports this id as drift")
+                "-- run `resume` to check current obligations")
         elif isinstance(chained, str) and chained \
                 and receipt.get("artifact_path") != chained:
             problems.append(
@@ -602,9 +609,42 @@ def census(root: Path) -> dict:
         auth = _dget(manifest, "authority")
         scope = _dget(manifest, "scope")
         guards = _lget(auth, "actuator_guards")
-        paths, problems, orphans = _receipts(mission, store, latest)
-        abs_paths = [str((root / p).resolve()) for p in paths]
-        probed = [_identity(a) for a in abs_paths]
+        retired: set[str] = set()
+        paths, problems, orphans = _receipts(mission, store, latest, retired_paths=retired)
+        extra = mission.uncommitted_receipts(latest)
+        if extra is None:
+            problems.append("cannot check for uncommitted receipts")
+        retired_keys = {_fold(p) for p in retired}
+        unexpected = []
+        unprobed = set()
+        for rel in sorted(retired):
+            try:
+                if not mission._artifact_absent(rel):
+                    unexpected.append(rel)
+            except CustodyError as exc:
+                problems.append(str(exc))
+                unexpected.append(rel)
+                unprobed.add(_fold(rel))
+        abs_paths = []
+        probed = []
+        for rel in paths:
+            target = root / rel
+            try:
+                ap = str(target.resolve())
+            except (RuntimeError, OSError, ValueError) as exc:
+                # A symlink loop raises RuntimeError on Python 3.12. Keep
+                # the lexical spelling for the overlap report, but never
+                # count an unresolved target as a file under this root.
+                ap = str(target)
+                unprobed.add(_fold(rel))
+                probe = (("path", _fold(ap)),
+                         f"{ap}: resolution failed ({type(exc).__name__})")
+            else:
+                probe = _identity(ap)
+                if probe[1] and _fold(rel) in retired_keys:
+                    unprobed.add(_fold(rel))
+            abs_paths.append(ap)
+            probed.append(probe)
         identities = [i for i, _ in probed]
         identity_failures = sum(1 for _, p in probed if p)
         problems.extend(p for _, p in probed if p)
@@ -617,8 +657,10 @@ def census(root: Path) -> dict:
         # ROOT (an escaped symlink target exists, but not here).
         present_ids: set = set()
         escaped: list[str] = []
-        probe_failures = 0
+        probe_failures = len(unprobed)
         for rel, ap, ident in zip(paths, abs_paths, identities):
+            if _fold(rel) in retired_keys or _fold(rel) in unprobed:
+                continue
             if not _under(root, ap):
                 escaped.append(f"{rel} -> {ap}")
                 continue
@@ -684,10 +726,15 @@ def census(root: Path) -> dict:
             "absolute_paths": abs_paths,
             "identities": [list(i) for i in identities],
             "artifacts_present_under_root": present,
+            "expected_absent": sorted(retired),
+            "retirement_findings": unexpected,
+            "all_artifacts_retired": bool(retired) and all(
+                _fold(p) in retired_keys for p in paths),
             "escaped_targets": escaped,
             "recover_obligations": recover,
             "receipt_problems": problems,
             "orphaned_retired_receipts": orphans,
+            "uncommitted_receipts": extra,
         })
     return report
 
@@ -844,8 +891,13 @@ def summarize(reports: list[dict]) -> dict:
     # directory nobody could read.
     zero_cov = [f"{r['root']}::{m['mission']}" for r, m in sound
                 if m["receipt_count"] > 0
+                and not m.get("all_artifacts_retired")
                 and m["artifacts_present_under_root"] == 0
                 and not m.get("coverage_probe_failures")]
+    retired = [{"mission": f"{r['root']}::{m['mission']}",
+                "expected_absent": m["expected_absent"],
+                "findings": m["retirement_findings"]}
+               for r, m in sound if m.get("expected_absent")]
     # ANY probe failure makes coverage UNKNOWN, whatever else was confirmed.
     # Requiring `artifacts_present_under_root == 0` meant a mission with one
     # readable artifact and one unreadable one fell out of every bucket --
@@ -928,6 +980,7 @@ def summarize(reports: list[dict]) -> dict:
              "classes": m["guard_classes"], "names": m["guard_names"]}
             for r, m in armed],
         "q6_zero_coverage_missions": zero_cov,
+        "q6_retired_artifacts": retired,
         "q6_coverage_untested_no_receipts": untested,
         "q6_coverage_lost": lost,
         "q6_coverage_unknown": unknown_cov,
@@ -1043,6 +1096,12 @@ def main(argv: list[str]) -> int:
     if not summary["q5_guard_classes"]:
         print("  (no armed missions)")
     print("\nQ6 COVERAGE:")
+    for row in summary["q6_retired_artifacts"]:
+        print(f"  RETIRED {_safe(row['mission'])}, expected absent: "
+              f"{[_safe(p) for p in row['expected_absent']]}")
+        if row["findings"]:
+            print("  !! ABSENCE NOT CONFIRMED, run resume: "
+                  f"{[_safe(p) for p in row['findings']]}")
     if summary["q6_zero_coverage_missions"]:
         for m in summary["q6_zero_coverage_missions"]:
             print(f"  !! ZERO COVERAGE {_safe(m)}")
@@ -1069,6 +1128,7 @@ def main(argv: list[str]) -> int:
         print("     cannot be checked. Verify the root contains the")
         print("     artifacts this mission governs BEFORE work starts.")
     if not (summary["q6_zero_coverage_missions"]
+            or summary["q6_retired_artifacts"]
             or summary["q6_coverage_untested_no_receipts"]
             or summary["q6_coverage_lost"]
             or summary["q6_coverage_unknown"]):
@@ -1156,6 +1216,14 @@ def main(argv: list[str]) -> int:
         print("  -> this is what a retirement that raced a publisher leaves.")
         print("     It does NOT make this run partial: the residue is known,")
         print("     not uninspected.")
+
+    extra = [(r["root"], m["mission"], name)
+             for r in reports for m in r["missions"]
+             for name in m.get("uncommitted_receipts") or []]
+    if extra:
+        print("\nUNCOMMITTED RECEIPT NAMES (inspect possible interrupted work, no coverage)")
+        for root, mission_name, name in extra:
+            print(f"  ?? {_safe(root)}/{_safe(mission_name)}: {_safe(name)}")
 
     skewed = [(r["root"], e) for r in reports for e in r.get("epoch_skew", [])]
     if skewed:

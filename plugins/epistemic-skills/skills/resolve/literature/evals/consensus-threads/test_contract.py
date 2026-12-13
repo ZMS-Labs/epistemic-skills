@@ -13,10 +13,10 @@ class ThreadsContract(unittest.TestCase):
         for marker in ('`pending`', '`failed`', '`AMBIGUOUS`', 'not convergence labels'):
             self.assertIn(marker, text)
 
-    def test_release_records_bind_current_authority_and_evidence_fields(self):
+    def test_threads_release_retains_its_authority_and_evidence_fields(self):
         repo = Path(__file__).resolve().parents[7]
         handbook = (repo / 'docs/handbook/pages/Release-Process-and-Versioning.md').read_text()
-        self.assertIn('/docs/release/evidence/7.3-preauthorization.md', handbook)
+        self.assertIn('/blob/v7.3.0/docs/release/evidence/7.3-preauthorization.md', handbook)
         self.assertNotIn('PREAUTH-7.2.0.md', handbook)
         self.assertNotIn('explains v7.2.0 behavior', handbook)
         notes = (repo / 'docs/release/RELEASE-7.3.0.md').read_text()

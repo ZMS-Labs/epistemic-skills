@@ -13,6 +13,7 @@ the handbook as connected pages. The editable source is `docs/handbook/pages/`.
 | Understand exactly what an agent is instructed to do | [Canonical skill tree](../plugins/epistemic-skills/skills) |
 | Make your first contribution | [Contributor guide](../CONTRIBUTING.md) |
 | Change a skill, adapter, contract, or documentation page | [Maintainer change map](MAINTAINING.md#change-map) |
+| Decide what to add, remove or combine | [Standing questions](MAINTAINING.md#review-the-shape-of-the-suite) and [8.0 assessment](audits/v8-skill-assessment.md) |
 | Understand what validation can establish | [CI coverage](actions-tier.md) and [local checks](CI-LOCAL-FALLBACK.md) |
 | Inspect schemas and executable checks | [Contract guide](../plugins/epistemic-skills/contracts/README.md) |
 | Build the ChatGPT and OpenAI distributions | [Packaging guide](CHATGPT-AND-OPENAI-PACKAGING.md) |

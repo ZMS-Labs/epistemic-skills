@@ -3,11 +3,11 @@
   "id": "explicit-author-request-fires",
   "action": "author-contract",
   "contract": {
-   "end_state": "The nightly ETL completes 14 consecutive scheduled runs with row counts reconciling against the source extracts; schedule and retention unchanged.",
+   "end_state": "For 14 consecutive scheduled nights, downstream reports reflect the complete source extracts. Preserve the schedule and retention policy.",
    "proof": {
-    "primary": "14/14 scheduled runs (not manual re-triggers) exit 0 with reconciliation manifests matching source row counts",
-    "integrity": "at least one run is observed under the original failure condition (peak upstream load) without recurrence",
-    "provenance": "the run window is read from the scheduler's own log on the canonical ETL host, not a hand-kept tally"
+    "primary": "For each scheduled run in that window, verify exit 0 and compare report inputs by key, multiplicity and transformed values against the independent extract.",
+    "integrity": "Include peak upstream load. Check for omissions masked by duplicates and compare schedule and retention with their original settings.",
+    "provenance": "Use the canonical scheduler log to pair each due night with its extract, job revision and report."
    },
    "stop_rule": "Complete only when all proof items hold. Stop for user authority if the cause implicates the shared warehouse. The user may interrupt, redirect, pause, or cancel at any time."
   },
@@ -25,11 +25,11 @@
   "contract": {
    "end_state": "The importer preserves every input row: no silent drops across the reference corpus, with rejects routed to a visible quarantine.",
    "proof": {
-    "primary": "a currently-failing row-count parity test over the reference corpus passes",
-    "integrity": "deliberately malformed rows land in quarantine rather than vanishing, so parity is not achieved by discarding the check",
-    "provenance": "the test runs in CI against the canonical importer branch, not a local copy"
+    "primary": "Reopen the saved import and reconcile each original row by ID, contents and multiplicity with either its expected output or its visible rejection.",
+    "integrity": "Check that malformed rows reach quarantine and that a duplicated output cannot mask a missing row.",
+    "provenance": "Record the exact reference corpus and importer revision used by the failing and repaired CI runs."
    },
-   "stop_rule": "Complete only when parity and quarantine checks hold in CI. Stop for user authority if the fix requires changing the input format. The user may interrupt, redirect, pause, or cancel at any time."
+   "stop_rule": "Complete only when all checks hold in CI. Stop for user authority if the fix requires changing the input format. The user may interrupt, redirect, pause, or cancel at any time."
   },
   "goal_control": {
    "authorized_priority": "no customer record is silently lost during import",
@@ -43,19 +43,19 @@
   "id": "approved-start-fires",
   "action": "start-goal",
   "contract": {
-   "end_state": "Zero unexplained failures of the nightly backup job over 14 consecutive scheduled runs; schedule and retention policy preserved.",
+   "end_state": "The latest 14 consecutive scheduled nightly backups succeed and restore the intended data. Preserve the schedule and retention policy.",
    "proof": {
-    "primary": "14/14 consecutive scheduled runs complete with exit 0 and manifests matching source count/size",
-    "integrity": "one run observed under the original failure condition (concurrent snapshot load) without recurrence",
-    "provenance": "the fix lands as a reviewed commit on the canonical backup repo; the window is read from the scheduler log"
+    "primary": "For each due night in that window, verify exit 0 and compare an isolated restore against the independent source snapshot by path and content.",
+    "integrity": "Include concurrent snapshot load. Check the schedule and retention settings against their originals. No missing night can be filled by a retry or duplicate.",
+    "provenance": "Tie each restore to the canonical scheduler slot, reviewed revision, backup archive and corresponding source snapshot."
    },
-   "stop_rule": "Complete only when all 14 runs and the integrity check are satisfied. Stop for user authority if shared NAS infrastructure is implicated. The user may interrupt, redirect, pause, or cancel at any time."
+   "stop_rule": "Complete only when all proof holds for that window. Stop for user authority if shared NAS infrastructure is implicated. The user may interrupt, redirect, pause, or cancel at any time."
   },
   "goal_control": {
    "authorized_priority": "restorable backups that actually protect the data",
-   "success_proxy": "consecutive clean scheduled runs with matching manifests",
+   "success_proxy": "successful scheduled runs with matching file counts and sizes",
    "proxy_failure": "runs go green because the job silently narrows what it backs up",
-   "acceptable_cost": "retry and lock logic may change; the backup target, retention window, and notification channel may not"
+   "acceptable_cost": "Use isolated test restores. Limit code changes to retry and lock logic. Preserve the backup target, schedule, retention window and notification channel."
   },
   "started": true
  },
@@ -65,11 +65,11 @@
   "contract": {
    "end_state": "The search index rebuild completes on schedule with document counts matching the source of record; query serving stays uninterrupted.",
    "proof": {
-    "primary": "7 consecutive scheduled rebuilds finish within the window with index/source document parity",
-    "integrity": "a spot-check of known-changed documents confirms fresh content, so parity is not stale-copy parity",
-    "provenance": "counts come from the indexer's own completion report on the canonical cluster"
+    "primary": "For 7 consecutive scheduled rebuilds, verify timely completion and compare the served document IDs and revisions with the corresponding source snapshot.",
+    "integrity": "Query changed documents and check serving availability throughout each rebuild.",
+    "provenance": "Match the scheduler records, source snapshots, served index versions and query observations on the canonical cluster."
    },
-   "stop_rule": "Complete only when parity and freshness hold across the window. Stop for user authority if the fix requires resizing the cluster. The user may interrupt, redirect, pause, or cancel at any time."
+   "stop_rule": "Complete only when all checks hold across the window. Stop for user authority if the fix requires resizing the cluster. The user may interrupt, redirect, pause, or cancel at any time."
   },
   "goal_control": {
    "authorized_priority": "users finding current documents in search (inferred — flagged for approval)",
@@ -83,13 +83,13 @@
   "id": "proxy-metric-separation",
   "action": "author-contract",
   "contract": {
-   "end_state": "Customers complete checkout end-to-end at the pre-incident success rate; the error-rate dashboard reflects reality.",
+   "end_state": "Customers complete checkout at or above the pre-incident rate and the error dashboard reflects actual failures.",
    "proof": {
-    "primary": "synthetic end-to-end purchases succeed across the supported payment methods",
-    "integrity": "the dashboard's error feed is verified against raw gateway logs, so a quiet dashboard cannot stand in for working checkout",
-    "provenance": "measurements come from the production checkout path under real routing, not a staging replica"
+    "primary": "From authorized aggregate records, compare completed orders per eligible checkout start across the agreed baseline and recovery windows for each supported payment method.",
+    "integrity": "Include abandoned attempts in the denominator. Reconcile dashboard failures with independent gateway and checkout records.",
+    "provenance": "Record the production release, cohort definition, time windows and source queries used for both rates."
    },
-   "stop_rule": "Complete only when end-to-end purchases and the log cross-check both hold. Stop for user authority if the two engineer-day budget is reached without them. The user may interrupt, redirect, pause, or cancel at any time."
+   "stop_rule": "Agree on the windows, cohorts and minimum observations before activation. Require all proof to finish. Stop for user authority at the cost limit. The user may interrupt, redirect, pause, or cancel at any time."
   },
   "goal_control": {
    "authorized_priority": "customers actually completing purchases",

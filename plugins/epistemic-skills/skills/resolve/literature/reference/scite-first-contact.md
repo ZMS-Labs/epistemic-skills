@@ -23,24 +23,12 @@ Everything below is from public documentation and marketing material.
 Sources: mcpservers.org/servers/www-scite-ai-mcp; Research Solutions launch
 PR (2026); scite.ai; api.scite.ai/docs.
 
-## First-contact protocol (do this on the first session where scite tools appear)
+## Superseded procedure
 
-1. `ToolSearch("+scite")` → load ALL scite tool schemas in one call.
-2. Record verbatim: tool names, parameters, server-shipped instructions (if
-   the server ships usage instructions, they bind on this connector the same
-   way Consensus's do — note them here).
-3. Probe each capability with a cheap known-answer call (e.g. tallies for a
-   famous DOI like 10.1038/s41586-020-2649-2) and record: response shape,
-   whether contexts are included or need a second call, rate-limit headers,
-   auth failures.
-4. Rewrite this file into `scite-profile.md` (observed profile, dated, with
-   the same "not permanent configuration — re-check live" header the
-   Consensus profile uses). Keep this first-contact file's protocol section
-   at the bottom for the next drift event.
-5. Update `resolve/SKILL.md` ONLY if the observed surface
-   contradicts its engine-role assumptions (e.g. no tallies exposed → the
-   reception pass degrades to citation-context sampling; say so in §4).
-6. Commit + push (canonical skills live in git), redeploy the skill cache.
+The original plan called for a full inventory, known-answer probes and
+profile publication. For current access, coverage and authority checks,
+use [the observed profile](scite-profile.md#current-use). This historical
+plan grants no permission to make calls, spend, edit or distribute files.
 
 ## Known constraints to check at first contact
 

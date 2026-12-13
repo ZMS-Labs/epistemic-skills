@@ -17,6 +17,64 @@ SHA = 'a' * 40
 
 
 class PublicationGuards(unittest.TestCase):
+    def test_checked_source_and_staged_wiki_share_a_release(self):
+        pages = publisher.local_pages()
+        publisher.validate_source_identity(pages)
+        output = publisher.plan(pages, set(), SHA)
+        release = f'{publisher.BASE}/blob/{publisher.TAG}'
+        self.assertIn(f'{release}/docs/release/RELEASE-{publisher.TAG[1:]}.md',
+                      output['Release-Process-and-Versioning.md'])
+        self.assertIn(f'{release}/docs/INSTALLATION.md', output['Start-Here.md'])
+        self.assertIn(f'{release}/plugins/epistemic-skills/skills/epistemic/SKILL.md#delivery-and-identity',
+                      output['FAQ-and-Troubleshooting.md'])
+        for name in pages:
+            if not name.startswith('Skill-') or name == 'Skill-Catalog.md':
+                continue
+            method = Path(name).stem.removeprefix('Skill-').lower()
+            path = f'plugins/epistemic-skills/skills/{method}/SKILL.md'
+            with self.subTest(page=name):
+                self.assertIn(f'(../../../{path})', pages[name])
+                self.assertIn(f'({publisher.BASE}/blob/{publisher.TAG}/{path})', output[name])
+                self.assertNotIn('](../', output[name])
+
+    def test_install_commands_target_the_handbook_release(self):
+        # Historical links in the surrounding prose must keep their original tags.
+        guide = (publisher.REPO / 'docs/INSTALLATION.md').read_text(encoding='utf-8')
+        blocks = re.findall(r'^```\w*\n(.*?)^```', guide, flags=re.M | re.S)
+        versions = set(re.findall(r'\bv?(\d+\.\d+\.\d+)\b', '\n'.join(blocks)))
+        self.assertEqual(versions, {publisher.TAG[1:]})
+        # The plugin command supplies the active cache path, including on a custom profile.
+        commands = '\n'.join(blocks)
+        self.assertIn(f'$plugin.version -ne "{publisher.TAG[1:]}"', commands)
+        self.assertIn('$plugin.pluginId -ne $id', commands)
+        self.assertIn('Join-Path $plugin.installedPath "skills/gauntlet/scripts/render_codex_agents.py"', commands)
+        self.assertIn('python -IB $renderer --check-home $codexHomePath', commands)
+
+    def test_mismatched_skill_or_banner_cannot_hide_in_the_footer(self):
+        pages = publisher.local_pages()
+        for page, old, new in (('Skill-Triage.md', '/triage/', '/health/'),
+                               ('Home.md', publisher.TAG, 'v0.0.0')):
+            with self.subTest(page=page), self.assertRaisesRegex(RuntimeError, page):
+                publisher.validate_source_identity({**pages, page: pages[page].replace(old, new)})
+
+    def test_checkout_links_validate_among_release_sources_only(self):
+        path = 'plugins/epistemic-skills/skills/triage/SKILL.md'
+        pages = {'Home.md': f'[read](../../../{path}#scope)'}
+        publisher.validate_links(pages)
+        with patch.object(publisher, 'require_source_path') as check:
+            publisher.validate_links(pages, SHA)
+            check.assert_called_once_with(publisher.TAG, path, 'Home.md')
+        for invalid in ('../../../.git/config', '../../misc.md', '../../../' + path.replace('triage', '..')):
+            with self.subTest(path=invalid), self.assertRaisesRegex(RuntimeError, 'relative link'):
+                publisher.validate_links({'Home.md': f'[bad]({invalid})'})
+
+    def test_offline_identity_uses_the_working_inventory_and_live_staging_uses_the_tag(self):
+        with patch.object(publisher, 'command', return_value='') as check:
+            publisher.check_structure({}, None)
+            self.assertNotIn('--source-ref', check.call_args.args)
+            publisher.check_structure({})
+            self.assertEqual(check.call_args.args[-2:], ('--source-ref', publisher.TAG))
+
     def test_offline_release_target_checks_current_path_without_future_tag(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

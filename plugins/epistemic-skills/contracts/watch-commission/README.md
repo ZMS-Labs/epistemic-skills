@@ -16,6 +16,29 @@ blocking evidence, observed failure, and external evidence references separate.
   to expose the same fields and closed enums, then exercises accepted and rejected
   controls.
 
+## Check a dated proof window
+
+The standard command checks a record without consulting a clock. It
+rejects duplicate JSON fields, nonfinite thresholds and a dated proof
+window ending at or before receipt. A historical record can be valid
+long after its proof expired.
+
+```sh
+python verify_watch_commission.py examples/valid-proven.json
+python verify_watch_commission.py --as-of 2026-08-10T12:00:00Z examples/valid-proven.json
+python verify_watch_commission.py --as-of 2026-09-07T12:00:00Z examples/valid-proven.json
+```
+
+The first prints `VALID`. The second prints `WITHIN_WINDOW`. The last
+exits 1 at the exact renewal deadline. With `--as-of`, success requires
+`PROVEN` and `proof.received_at <= instant < reprove_after`. Use explicit
+timestamps with a capital T, seconds, optionally one through six decimal
+places, and Z or a signed hour and minute offset such as `+05:30`.
+An unevaluated condition or unclear date returns `UNASSESSED` and
+exit 1. Check that boundary independently. For a new recipient or
+mechanism revision, check the evidence again even inside the old window.
+The command reads files only and leaves historical states intact.
+
 ## What they do not prove
 
 The schema and semantic verifier **do not dereference, authenticate, or

@@ -12,7 +12,7 @@ Load this file as repository instructions, a system/developer prompt, or the gov
 
 SCOPE BOUNDARY
 Apply the triage in `../SKILL.md` before entering this directive. A reversible, local,
-directly rendered presentation criterion may use the five-line routine check and is not a
+directly rendered presentation criterion may use the bounded routine check and is not a
 UAT run: it creates no run id, roles, packet, manifest, hash chain, or verdict. Stateful,
 interaction-sensitive, persistent, accessibility-sensitive, explicitly requested, or
 otherwise material acceptance enters this directive. If its rendered target is unreachable,
@@ -98,6 +98,13 @@ per `schemas.md`. A witnessed disconfirmation or violated required persistence c
 is FAIL_PRODUCT even when a success message appeared; missing/uncertain observations
 are INCONCLUSIVE, never PASS. Historical unversioned packets retain their original
 aggregation and cannot be relabeled v2 compliant.
+
+File contents require `artifact-content`. Agree output keys before acting
+when a case can deliver several files. The observer records each delivery
+on its originating step. The actor carries only neutral metadata. Keep
+expected data and verdicts out of the actor's context. The verifier hashes
+the delivered bytes, matches the capture and compares contents against
+independent expectations. Follow `schemas.md` for missing or ambiguous files.
 
 Every critical criterion MUST require rendered UI evidence plus at least one independent nonvisual or relational oracle. Irreversible or high-impact criteria SHOULD require three distinct oracle types.
 

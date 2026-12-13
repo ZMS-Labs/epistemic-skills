@@ -4,7 +4,7 @@
 > role* of the durable library layer and the access modes agents may find.
 > Live schema / LOCAL.md bindings win. Capabilities and auth state drift.
 
-## Epistemic role (why Zotero is in the triad)
+## What the library can establish
 
 | Layer | Question | Unit | Lifetime |
 |---|---|---|---|
@@ -12,25 +12,25 @@
 | Scite | How was this paper received? | citation statement | session-bound interrogation |
 | **Zotero (library)** | What do *we* already hold, and what must this run leave behind? | library item (DOI-keyed) | **durable across sessions** |
 
-Zotero is **not** a third discovery search engine competing with Consensus. It
-is the substrate the other two feed: holdings check before rediscovery, deposit
-after selection, and (when the Scite Zotero plugin is enabled) at-rest
-reception columns that survive after MCP sessions expire.
+Use Zotero when existing holdings matter or a deposit is requested.
+A library item establishes storage. Another copy of the same paper adds
+no independent scientific support. An ordinary citation check can finish
+without a library operation.
 
 ## Access modes (negotiate every run)
 
-Prefer, in order:
+Use an authorized route to the intended library. Confirm the account and
+scope before access. Read access, write access and permission to spend are
+separate. Possession of a credential grants no task authority.
 
 1. **Zotero Web API** (`api.zotero.org`) with a scoped API key + user/group
-   library id — machine-readable holdings search and DOI deposit. Preferred
-   for agents when credentials exist in the environment / secret store named
-   by LOCAL.md.
+   library id — machine-readable holdings search and DOI deposit when
+   configured and permitted.
 2. **Library MCP** (if a harness registers one) — inspect live tool schema;
    same holdings/deposit contract.
 3. **Operator-mediated GUI** — desktop or web-desktop Zotero behind SSO.
-   Agents emit an **operator deposit checklist** (DOI list + collection name)
-   and stamp `deposit: OPERATOR_PENDING`. Do not claim GUI automation unless
-   LOCAL.md documents a working driver for that surface.
+   For an authorized deposit that needs operator action, supply the DOI
+   list and collection name and record `deposit: OPERATOR_PENDING`.
 
 Never invent a silent GUI drive. A KasmVNC / remote-desktop canvas is often
 **operator-only** (browser automation extensions frequently cannot inject into
@@ -38,17 +38,23 @@ an active VNC canvas).
 
 ## Holdings / deposit contract
 
-**Holdings check (before Consensus rediscovery):**
+**Holdings check (when relevant and authorized, before rediscovery):**
 - Search by DOI first; fall back to exact title.
-- Record: item key, DOI, tags, notes, collection path, any at-rest Scite
-  columns (Supporting / Contrasting / Mentioning / totals).
-- Empty library → `holdings: empty` (real state, not a failure to search).
+- Record the item key, DOI and relevant permitted details. Keep private
+  notes and collection information within the authorized audience.
+- Use `holdings: empty` only for a successful search with no matches in
+  the checked scope. A failed lookup leaves holdings unknown.
 
-**Deposit (after matrix selection):**
-- Add by DOI (preferred) into a run-scoped collection:
+**Deposit (only when authorized):**
+- Confirm the intended library, selected items and allowed changes.
+  Reuse existing records. Create a collection, add items or change tags
+  only within that scope. A research request alone authorizes none of
+  those writes.
+- Prefer DOI matching. For a new run collection, one naming convention is
   `evidence-research/<claim-or-decision-id>/<YYYY-MM-DD>`.
-- Tag with mode (`quick|standard|deep|formal-support`) and support relation.
-- Record item keys in the run record.
+- Verify item keys in the intended library or record dated operator
+  confirmation before reporting a deposit. Report unconfirmed items
+  separately. Preserve the task's own evidence record independently.
 
 **At-rest Scite plugin (optional, complementary to Scite MCP):**
 - Plugin fetches public Smart Citation data **by DOI** — no Scite account
@@ -63,8 +69,9 @@ an active VNC canvas).
 
 | Condition | Stamp |
 |---|---|
-| No API / MCP / operator available | `holdings: UNVERIFIED (Zotero unavailable)` + `deposit: SKIPPED` |
-| Operator must finish GUI deposit | `deposit: OPERATOR_PENDING` |
+| Required library unavailable | `holdings: UNVERIFIED (Zotero unavailable)` |
+| Deposit outside scope or deliberately skipped | `deposit: SKIPPED` |
+| Operator must finish an authorized GUI deposit | `deposit: OPERATOR_PENDING` |
 | Library reachable but has zero items for the claim | `holdings: empty` |
 | Item already in library | `holdings: held` |
 | Item added this run | `holdings: deposited-this-run` |
@@ -76,7 +83,7 @@ an active VNC canvas).
 | "I listed the DOIs in the chat — that's a deposit" | No. Deposit means a library item with a durable key. |
 | "Zotero GUI loaded a 200 — library is usable" | Auth walls and empty sync states still count as unavailable / empty. |
 | "Scite plugin columns are blank ⇒ no retractions" | Empty library or disabled columns look identical — verify DOI item + columns enabled. |
-| "Skip Zotero; Consensus+Scite are enough" | The skill requires the triad in tandem; skip only with an explicit durability coverage limit. |
+| "The library is unavailable, so stop the research" | State which library work remains unverified and continue independent authorized checks. |
 
 ## Fleet binding
 

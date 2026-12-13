@@ -42,6 +42,255 @@ An **empty** declaration is UNBOUNDED, not safely defaulted. Validation accepts
 which envelope fields are unset rather than leaving silence to imply
 boundedness.
 
+## Inspect without advancing
+
+Use the CLI from the verified package with the matching instructions.
+Early versions of `verify` **started review**. A trusted client can show
+`resume --help` without touching a mission. If the expected options are
+missing, stop the dependent check and locate the matching client. Never
+probe an uncertain verb on a live store or drop a flag to make it run.
+
+For an open mission, pass `--workspace <root> --actor <you> --mission <id>`.
+Choose the question that matters.
+
+| Question | Read-only command | What to check |
+|---|---|---|
+| What was authorized and what remains? | `status` | Read the grant, amendments, frontier and unresolved verdicts. `status --brief` summarizes the envelope. For a decision, `status --with-digest` returns the full `checkpoint` together with its `checkpoint_sha256`. |
+| Do the checkpoints link? | `verify` | In 8.0, compare `mission_id`, `latest_revision` and `latest_checkpoint_sha256` with the intended record. Exit 4 reports a break. The store can also refuse to load before the audit runs. |
+| Do current files agree? | `resume --check` | Match `mission_id`, `revision` and `checkpoint_sha256`. Inspect the paths, receipt IDs and states in `artifacts` against what the task required. |
+| What changed between receipts? | `audit` | Inspect continuity breaks, orphaned receipts and the retirement history. |
+
+For `resume --check`, exit 0 (`consistent`) requires at least one observation,
+agreement on all covered paths, no pending checkpoint, no unresolved
+verdicts and no unexplained receipt names. A retired file counts
+when absent. An acknowledged sibling write can also agree. Exit 3
+means `uncovered` (no observations) or `attention` (a finding, pending
+update or unresolved duty). A null path means the receipt could not be
+placed. `receipt-missing-or-invalid` can include a receipt from a
+different mission. Check the original record. Restore access for
+`receipt-unreadable` or use a compatible reader for `receipt-newer-epoch`.
+A restored file can match while a duty remains. Exit 2 means the
+request failed or was refused.
+
+Read `uncommitted_receipts` on the inspection. An empty list means no
+extra JSON names were found. Null means the directory could not be
+inspected. An older report without the field makes no such check.
+See [interrupted work](#after-an-interruption) for handling a finding.
+
+`verify_mission_custody.py` accepts [checkpoint audits](chain-audit.schema.json),
+[inspections](resume-check.schema.json) and [continuity reports](continuity-report.schema.json).
+It checks a report's format and some internal relationships. A different
+mission or a different file digest can still look valid. Older checkpoint
+audits without an ID and digest cannot identify a reviewed checkpoint.
+
+The JSON report (`resume-check@1`) records what was observed. It cannot
+change a mission, release a duty or prove a destination received the
+result. A copy of the same checkpoint can exist in different workspaces.
+Check the location separately. For authorized recovery use `resume`
+directly. It can append another checkpoint on a repeated finding.
+
+If a directory was copied or renamed, compare its name with the ID
+reported by `status`. On a mismatch, `missions` reports the recorded ID
+in an error and leaves approval unknown. Both forms of `resume` and
+lifecycle changes refuse. Preserve the history and locate the intended store
+with its original ID before resuming. A copy can still participate in
+existing workspace controls.
+
+## Keep the decision with its checkpoint
+
+Use `status --with-digest` to inspect the full grant and get the file hash
+in the same response. Match the workspace separately. In Python use
+`Mission.review_status()`. Keep that hash with the decision. Pass it as
+`--reviewed-checkpoint <sha256>` to `approve`, `effect`, `reconcile` or
+`accept`, or as `reviewed_checkpoint=...` in Python. Without that option
+these calls still act on current state. They cannot tell which earlier
+version you reviewed.
+
+A successful `verify` gives `latest_checkpoint_sha256` and `resume --check`
+gives `checkpoint_sha256`. Use one of those if it already identifies the
+exact checkpoint under review. The digest covers the original file bytes.
+Do not hash reformatted CLI output, combine an earlier instruction with
+a later hash or use a matching revision number alone. A new note can
+require a fresh look even when it changes no permission. Check the
+affected facts and decide again. An external stop still applies when
+the local record is unchanged.
+
+For example, suppose an operator has already approved the terms in a
+draft to create `notice.csv` once. Each participant uses their own actor,
+the same workspace and mission, and the matching CLI. Append the common
+flags described above. These are separate steps with decisions between
+them. Each placeholder refers to the digest returned by the preceding
+`status` for that participant.
+
+```text
+status --with-digest
+approve --reviewed-checkpoint <draft>
+status --with-digest
+effect --path notice.csv --content-file draft.csv --request-id bulletin-1 --create-only --reviewed-checkpoint <active>
+resume --check
+begin-verification
+status --with-digest
+accept --acceptor <reviewer> --tier declared-role-separation --verdict PASS --reason-file review.txt --reviewed-checkpoint <verifying>
+```
+
+The operator reviews the draft. The steward checks the grant and
+destination, creates the bulletin, checks current coverage and starts
+review. A separate eligible reviewer inspects the verifying checkpoint,
+compares every session and room with the approved calendar in the
+actual bulletin, and records a reason only if the judgment is warranted.
+Check the returned revision and the completed entry in `missions`.
+
+**Creation and replacement differ.** Add `--create-only` to `effect` or
+`reconcile` (`create_only=True` in Python) if only a new file is allowed.
+An empty file, identical copy or dangling link occupies the name.
+An empty receipt history says nothing about vacancy. Without this option
+the call can replace an existing file. A checkpoint digest cannot require
+that an existing file still has the exact bytes you read. For a conditional
+replacement use an authorized operation that can enforce that condition,
+or hold that write.
+
+## After an interruption
+
+- Start from the actual destination. If the user requested particular
+  contents, read them and compare against the source. If the user also
+  required a specific recorded action, match the mission, expected
+  request ID and path to a current receipt. Check who first entered
+  that ID and when relative to the assignment. A later note or a second
+  file can advance the revision without replacing the first action.
+- Inspect the latest checkpoint and any file or verdict left by the
+  attempt. A matching receipt or verdict file alone cannot commit a
+  decision. A file can also land before its receipt. Preserve partial
+  records. Do not remove them, resubmit an uncertain request or repeat
+  an already committed effect. Where another process may still be
+  writing, let it settle before choosing a remedy.
+- `resume --check` lists JSON names under `receipts/` that the current
+  and retired IDs do not explain. `audit` reports them or a failed scan
+  on stderr with exit 3 and keeps its existing JSON shape. The
+  [census](census_missions.py) includes closed missions. These are
+  leads for inspection. A backup can cause the same finding. No
+  coverage or permanent obligation follows. A returned retired receipt
+  is a separate audit finding.
+- A conflicting verdict file can survive an interruption before its
+  checkpoint. If still open, first establish the outcome and resolve
+  any conflict. When authorized, record what happened with `note`,
+  obtain fresh independent review against the new checkpoint and
+  preserve the earlier evidence. A completed or cancelled mission
+  cannot be reopened by retrying.
+- After a FAIL, verify the repair against the actual reason. Use
+  `clear-fail --match <distinct-reason-fragment> --request-id <remedy-id>`.
+  Omit the `FAIL:` label. The command checks the originating decision
+  and requires a receipt admitted after it. A timestamp alone cannot
+  establish order. A later unrelated or superseded write can still meet
+  that test. Check the actual repair before clearing and review again
+  before PASS.
+
+Upgrade all writers together. Compatible `effect` and `reconcile` callers
+hold a nonblocking lock per mission while updating a file, receipt
+and checkpoint. A competing file update fails immediately. Notes,
+operator amendments and cancellations remain available. If an operator
+changes the record during a write, inspect for partial work. A prior
+acknowledgment can also stand after a refusal.
+
+This coordinates cooperating local clients only. The implementation uses
+a directory lock on POSIX and an exclusive temporary name on Windows.
+An unavailable lock refuses the write. Linux exercises do not establish
+Windows, macOS or shared filesystem behavior. Separate missions,
+external editors, older clients and other stores can still change
+the same path. These operations do not form a transaction.
+
+## Before an independent PASS
+
+In version 8, `verify` still audits the checkpoint chain only. A clean
+chain can describe a report that has since changed. Use `resume` and
+inspect current status, including unresolved findings. Check the requested
+outcome at its destination. Enter review with `begin-verification`.
+
+`accept --verdict PASS` rechecks the current receipt for each covered
+artifact and the absence of each retired path. On a mismatch, use
+`resume` to identify the problem. Resolve it under existing authority and
+review again. For an approved sibling mission, verify the grant and its
+current write before using `acknowledge-sibling --path <path>`. The
+acknowledgment stays usable while the same grant, receipt and bytes
+remain current. A new write can require a new acknowledgment even with
+identical contents. When a sibling retires the file or loses its current
+receipt, the old hash no longer explains a difference.
+
+Keep the acceptor separate from the steward, all contributors who
+recorded effects or reconciliations, and anyone who recorded an artifact
+retirement. A later rewrite leaves the original writer in the history.
+The current acknowledged sibling writer cannot certify that work either.
+The check compares declared names without regard to case.
+
+**Reserve the operator when the tier is `operator-accepted`.** Only the
+named operator can pass that mission. Choose a different steward and have
+authorized contributors do the work. The CLI refuses conflicting
+assignments before opening or writing. If an older mission already has
+this conflict, report it. Preserve its open history for independent
+review. Obtain an authorized disposition, such as cancellation and a
+separate review mission. Never change identities or lower the tier to
+produce a PASS.
+
+Neither identity nor the truth of a note is authenticated. No receipt
+covers a file never recorded. This is a series of local checks without a
+filesystem snapshot. Re-read status on refusal. A scope acknowledgment
+already recorded before a concurrent change remains visible. FAIL and
+INCONCLUSIVE remain available when live checks prevent a PASS.
+
+## Deliberately removed or renamed artifacts
+
+When `resume` reports a missing file, check what happened before choosing a
+remedy. Use `reconcile` to write back the intended contents. Use
+`acknowledge-loss` only for a missing receipt. For an authorized deletion or
+rename, first confirm the old file is gone and record any replacement with
+its own `effect`. Then retire the old path under its **last existing request
+ID**. For example, from this directory in a single active mission, after
+`resume` reports drift for `src/old.py`, run the following commands with
+your workspace and acting identity.
+
+~~~sh
+python custody_cli.py retire-artifact --workspace "$workspace" --actor "$actor" \
+  --path src/old.py --request-id write-old-2 --reason-file "$reason_file"
+python custody_cli.py resume --workspace "$workspace" --actor "$actor"
+python custody_cli.py status --brief --workspace "$workspace" --actor "$actor"
+~~~
+
+The reason should identify the decision and any replacement. The command
+requires a readable receipt matching both the chain and the current path.
+It refuses a live file, directory, dangling link or inconclusive probe. It
+clears only the matching `RECONCILIATION` finding without touching the
+artifact or minting a receipt. It records the path, request ID, reason, actor
+and revision in a reserved `checkpoint@1` note. The original receipts remain
+in the history and earlier scope crossings still require acknowledgement.
+The recorded reason does not prove authority or establish that a replacement
+works.
+
+Until a new write with a fresh receipt ID, both `resume` and a proposed PASS
+check that the path remains absent. Even the original bytes returning count
+as drift. Inspect the return and use `reconcile` if the file should exist
+again. If the return was transient, `resume` records restored absence and
+clears the matching finding. The retirement history appears in `status --brief` as
+`artifact_retirements` and on `audit` stderr. The audit JSON stays at
+`continuity-report@1`. A later creation from absence retains the gap in the
+report and marks it answered. The census still inspects archived receipts
+for loss or damage and lists expected absences in its coverage summary.
+
+Version 8 reads older missions without conversion. Upgrade all clients of a
+shared mission before the first retirement. Older readers accept the existing
+record format but can mistake the deliberate removal for drift. Absence is
+checked at a point in time, with no filesystem lock or ongoing monitor.
+
+### Keep receipt hashes stable across checkouts
+
+Receipts hash worktree bytes. Git line-ending conversion during checkout can
+therefore cause drift even when no editor touched the file. Review the
+repository's `.gitattributes` for both `missions/**` **and every receipted
+path**. A project that stores exact bytes can use `-text` on those paths,
+or `* -text` if that policy applies to the entire repository. A project with
+an LF policy can use `text eol=lf` on text artifacts and write LF at receipt
+time. Check a fresh checkout on the target platform before relying on these
+hashes. Changing attributes cannot repair existing receipts. Investigate
+any discrepancy and reconcile the intended bytes explicitly.
+
 ## Harness bindings
 
 - Skill: `manifest`

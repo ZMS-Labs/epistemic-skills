@@ -1,8 +1,8 @@
-> **Applies to:** epistemic-skills v7.3.0.
+> **Applies to:** epistemic-skills v8.0.0.
 
 # Follow the identity from source to publication
 
-A release should let a reader answer: which source was reviewed, which checks ran, what was published, and which limitations remained? For v7.3.0, inspect the records below. Prospective release and asset links become evidence only after publication is remotely verified.
+This handbook targets the [8.0.0 release notes](../../release/RELEASE-8.0.0.md). Before relying on a release, verify its annotated tag, the source revision it points to, the reviewer’s decision on that revision and the attached checksums. The [release list](https://github.com/ZMS-Labs/epistemic-skills/releases) shows what has actually been published. A version printed in a manifest cannot establish publication.
 
 ```mermaid
 flowchart LR
@@ -12,7 +12,15 @@ flowchart LR
     R --> W["Published handbook verification"]
 ```
 
-### What to inspect
+### Check v8.0.0
+
+1. Compare the [annotated tag](https://github.com/ZMS-Labs/epistemic-skills/tree/v8.0.0) with the commit in the [publication receipt](https://github.com/ZMS-Labs/epistemic-skills/releases/download/v8.0.0/publication-receipt.json).
+2. Read the [checks](https://github.com/ZMS-Labs/epistemic-skills/releases/download/v8.0.0/exact-gates.json) and [review](https://github.com/ZMS-Labs/epistemic-skills/releases/download/v8.0.0/designated-review.json) for that commit. The implementing agent also reviewed this release. No fresh behavior comparison was run.
+3. Verify the [checksums](https://github.com/ZMS-Labs/epistemic-skills/releases/download/v8.0.0/SHA256SUMS) for the [downloads](https://github.com/ZMS-Labs/epistemic-skills/releases/tag/v8.0.0) and check which files the host actually loads.
+
+### Worked example from the published v7.3.0 release
+
+These records belong to 7.3.0. Each future release requires its own authorization, decision and evidence.
 
 | Record | Purpose |
 |---|---|
@@ -28,7 +36,7 @@ Released notes match their committed sources. Annotated tags remain fixed. Later
 
 ### Documentation can improve between releases
 
-This handbook explains v7.3.0 behavior while allowing clearer examples and navigation after publication. Canonical method links stay pinned to that release. Links to other repository documents, such as the maintainer guide and the release policy, point to those documents as they stood at the source commit named in the footer; newer versions may exist on the main branch. The wiki is a separate Git repository, so publication and live verification are distinct from a source commit.
+The checkout links to the canonical method files beside it. The wiki publisher pins the same files to the verified release tag. Links to other repository documents, such as the maintainer guide and the release policy, point to those documents as they stood at the source commit named in the footer; newer versions may exist on the main branch. The wiki is a separate Git repository, so publication and live verification are distinct from a source commit.
 
 An updated handbook does not prove a user's installation upgraded. Installation, loaded context, and exercised behavior require their own observations. See [Installation and Harness Compatibility](Installation-and-Harness-Compatibility.md) and [Testing and Evaluations](Testing-and-Evaluations.md).
 

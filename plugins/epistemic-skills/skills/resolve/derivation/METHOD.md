@@ -312,12 +312,16 @@ is authorized and its relation to other objectives is explicit.
 Name concessions and recovery moves. A forced winner is a failure, not a more
 useful answer.
 
-A `reversal` rejects a premise or proposal; it does not by itself select a replacement.
-Keep `selected_option` null unless a separate authorized synthesis establishes
-one of the stable alternative ids. `pareto-set` and `underdetermined` always
-keep it null; `dominance` names the exact dominant alternative id.
-`reversible-probe` keeps `selected_option` null because it authorizes bounded
-evidence gathering, not a persistent design alternative.
+Give each alternative a unique, nonblank ID. A choice names that exact ID.
+The string `"null"` can name the status quo. JSON `null` leaves the choice open.
+If an option changes under the same ID, recheck its effects and the authority
+for the next step before acting.
+
+A `reversal` rejects a premise or proposal. A replacement requires a separate authorized decision.
+`dominance` names the dominant alternative. A conditional finding can
+leave the choice open. A `pareto-set` or `underdetermined` result always does.
+`reversible-probe` keeps `selected_option` null. It proposes bounded
+evidence gathering and leaves adoption open.
 A rejected current premise can use `reversal` even when replacement selection remains unresolved.
 Put the unresolved replacement in residual mismatch and recovery moves rather
 than changing the current-premise verdict to `underdetermined`.
@@ -325,7 +329,7 @@ than changing the current-premise verdict to `underdetermined`.
 ## `formal-rigor-record@2`
 
 Standard and high-assurance work emits JSON conforming to
-[`evals/formal-rigor-v2-fixtures/formal-rigor-record.schema.json`](evals/formal-rigor-v2-fixtures/formal-rigor-record.schema.json).
+[`reference/formal-rigor-record.schema.json`](reference/formal-rigor-record.schema.json).
 Use [`examples/valid-formal-rigor-record.json`](examples/valid-formal-rigor-record.json)
 as the minimal shape and `python validate_record.py <record.json>` for the
 stdlib structural check.
@@ -349,7 +353,8 @@ Record invariants:
 - non-fired families name no modules;
 - every material `unmapped` family appears in `coverage_limits` and forbids
   unconditional `dominance`;
-- `pareto-set` and `underdetermined` select no option;
+- the selected ID, if any, resolves to one alternative and follows the
+  [outcome rules](#5-end-in-one-synthesis-outcome);
 - a null revision cannot claim `subject-revision-unchanged` and must carry a
   visible freshness limit;
 - the envelope attests structure, provenance, and validity window only—never
@@ -389,7 +394,14 @@ the current proposition without inventing a replacement.
 
 - Product/version semantics require an exact official source pin at every tier that emits a record.
   When a source register is supplied, copy its exact source id into the
-  load-bearing derivation instead of paraphrasing the citation.
+  load-bearing derivation's `sources.official_product_docs`. Put theory
+  references in `sources.primary_theory`. These two arrays contain unique,
+  nonblank IDs and may be empty where that source type is inapplicable.
+  Keep exclusions out of both arrays.
+- The standalone validator checks source structure. The two product
+  fixtures also check that the assessed claim cites a derivation with the
+  required official ID. Neither check retrieves the cited document or
+  judges whether it supports the conclusion.
 - Load-bearing definitions and theorems cite a canonical paper, standard, or
   edition registered by the module. Secondary prose may aid readability but
   may not be the sole source.
@@ -397,8 +409,9 @@ the current proposition without inventing a replacement.
   product and version.
 - Local code, schemas, configuration, and measurements use immutable or
   revision-bound coordinates.
-- Material scholarly or empirical propositions go to `evidence-research`,
-  which returns evidence and limitations but never the design verdict.
+- Use [Resolve’s literature method](../literature/METHOD.md) for material
+  scholarly claims and [a probe](../probe/METHOD.md) for local empirical
+  questions. Bring the evidence and limitations back to the decision.
 - A consequential high-stakes record may enter `gauntlet`; Gauntlet rechecks
   freshness and independently attacks the derivation.
 - A durable decision may be reused by `decision-ledger`; persistence never

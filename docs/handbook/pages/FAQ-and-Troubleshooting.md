@@ -1,4 +1,4 @@
-> **Applies to:** epistemic-skills v7.3.0.
+> **Applies to:** epistemic-skills v8.0.0.
 
 # Questions and practical fixes
 
@@ -20,7 +20,7 @@ Identify the actual loaded copy. Check for duplicate user/project/plugin install
 
 ### Why does a slash command or old skill name fail?
 
-Invocation and aliases vary by host. Use the current canonical name through the available interface or explicitly load the file. Historical names are compatibility mappings unless native alias behavior has been verified. Consult the [v7.0.0 usage and identity guidance](https://github.com/ZMS-Labs/epistemic-skills/blob/v7.0.0/plugins/epistemic-skills/skills/epistemic/SKILL.md#delivery-and-identity).
+Invocation and aliases vary by host. Use the current canonical name through the available interface or explicitly load the file. Historical names are compatibility mappings unless native alias behavior has been verified. Consult the [usage and identity guidance](../../../plugins/epistemic-skills/skills/epistemic/SKILL.md#delivery-and-identity).
 
 ### Why did the agent stop after producing a report?
 
@@ -30,9 +30,9 @@ A bounded method returns to the task owner. If repair or implementation was alre
 
 No. Ordinary review honors the user's designated reviewer and reports actual separation. A different model family alone does not establish independence. Some explicitly adopted contracts retain their own requirements: Manifest custody requires a distinct accepting actor; UAT can claim blinding only when its contexts actually were separated.
 
-### Is v7 proven better than v6?
+### Does a passing local check mean the method improves results?
 
-No. The bounded comparison produced zero valid pairs, so it supports no superiority claim. Required release checks passed; those checks establish their particular contracts, not universal task benefit. See [Testing and Evaluations](Testing-and-Evaluations.md).
+No. Version 8 can check an evaluation rule or rescore saved responses offline. Measuring the benefit of the method needs a controlled comparison on new tasks. For example, the v6 to v7 comparison produced zero valid pairs. See [Testing and Evaluations](Testing-and-Evaluations.md).
 
 ### Can I use mission custody on a case-insensitive filesystem?
 

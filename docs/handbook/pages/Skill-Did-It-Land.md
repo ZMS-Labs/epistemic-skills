@@ -1,4 +1,4 @@
-> **Applies to:** epistemic-skills v7.3.0.
+> **Applies to:** epistemic-skills v8.0.0.
 
 # Did It Land
 
@@ -16,8 +16,12 @@ Did It Land follows a change beyond the edited source to its consumer: the loade
 
 **What a useful result looks like:** LANDED, REVERTED, or UNVERIFIED, scoped to the observed consumer and time. Present effect, persistence across a relevant restart or reconciliation, and future overwrite risk are reported separately.
 
-**Boundary:** A successful command, diff, or source-only test cannot prove runtime effect. REVERTED requires an observed undo after an observed landing; merely identifying overwrite risk is insufficient.
+Try the [catalog exercise](Start-Here.md#try-a-local-repair). A successful file edit leaves the effect unverified until you observe the consumer. To call a change reverted, observe both the new behavior and the subsequent reversal. A future restart that might undo a change is still just a risk.
 
-[Health](Skill-Health.md) checks current operating state; [Evidence-Locked UAT](Skill-Evidence-Locked-UAT.md) evaluates material user-facing acceptance.
+The same display can also hide a duplicate delivery. A catalog limited to two items shows apple and pear even with a second pear in stock. Check the inventory before claiming that one pear arrived. An empty reading can precede a late delivery. Before retrying, establish that the effect is absent and cannot still arrive, or that the receiver prevents duplicates and conflicts throughout delivery. Respect the scope of the user's permission.
 
-[Read the canonical v7.3.0 method](https://github.com/ZMS-Labs/epistemic-skills/blob/v7.3.0/plugins/epistemic-skills/skills/did-it-land/SKILL.md) · [All methods](Skill-Catalog.md)
+A reader can change too. One invoice listing omits a working total. Another lists the total but never recalculates it. From a checkout with Python 3.12 and SQLite 3.31 or later, run `python plugins/epistemic-skills/examples/landing/readers.py`. Watch the quantity and price change separately on disposable copies. Which check answers the customer's question?
+
+[Health](Skill-Health.md) checks current operating state. [Evidence-Locked UAT](Skill-Evidence-Locked-UAT.md) evaluates material user-facing acceptance.
+
+[Read the canonical method](../../../plugins/epistemic-skills/skills/did-it-land/SKILL.md) · [All methods](Skill-Catalog.md)

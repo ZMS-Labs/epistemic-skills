@@ -23,7 +23,7 @@ comes back. A Codex agent built version 7 and reviewed it at my direction, so
 that review was not independent.
 
 Each method defines when it helps, what useful result it returns, and when to stop.
-No benefit has been shown yet: a comparison of versions 6 and 7 produced no
+Field benefit remains unproven. A comparison of versions 6 and 7 produced no
 usable pairs of runs, and an earlier exploratory experiment of 72 trials across
 four groups found no measurable difference between them. [Evidence and limits](#trust-evidence-and-known-limits)
 links the receipts, and the [case study](https://sternone.net/case-studies/epistemic-skills/)
@@ -35,14 +35,16 @@ shows one recorded use.
 [![Checks](https://github.com/ZMS-Labs/epistemic-skills/actions/workflows/epistemic-flexibility.yml/badge.svg)](https://github.com/ZMS-Labs/epistemic-skills/actions/workflows/epistemic-flexibility.yml)
 [![License](https://img.shields.io/github/license/ZMS-Labs/epistemic-skills)](LICENSE)
 
-**Version 7.3.0.** The package contains **seventeen** skills: the `epistemic`
-usage guide and **sixteen** disciplines. It adds
-[bounded Consensus Threads research](docs/release/RELEASE-7.3.0.md). Verify
-publication against the actual tag, Release and attached receipts; source
-version text alone does not prove publication or installation. For local review,
-use the [candidate checklist](docs/release/7.3-CANDIDATE-INSTALLATION.md).
-The [previously published 7.2 release](https://github.com/ZMS-Labs/epistemic-skills/releases/tag/v7.2.0)
-includes versioned source, generated bundles, and verification receipts.
+**Version 8.0.0.** The package contains **seventeen** skills: the `epistemic`
+usage guide and **sixteen** disciplines. You can now try a repair against a
+running program and replay earlier answers with the current scoring rules.
+See the [release notes and migration guide](docs/release/RELEASE-8.0.0.md)
+and [release plan](docs/release/PLAN-8.0.0.md). The
+[suite review](docs/audits/v8-skill-assessment.md) explains what was
+cut, which methods might work better together and how to test that.
+[Download 8.0.0](https://github.com/ZMS-Labs/epistemic-skills/releases/tag/v8.0.0) or
+[verify the release](https://github.com/ZMS-Labs/epistemic-skills/releases/download/v8.0.0/publication-receipt.json).
+
 *Discipline* is this project's word for one of the methods.
 
 ## Routine work first
@@ -50,6 +52,12 @@ includes versioned source, generated bundles, and verification receipts.
 Fixing a typo does not need a review panel. A local, reversible, directly
 checkable change can finish with an ordinary targeted check. Use a substantive
 method when the task exposes a question that the ordinary check cannot settle.
+
+**Know when to stop.** Before an optional review, ask what answer would
+change the next action or what you can honestly report. For a local export
+repair, reopen the file and compare the requested rows. If one is missing,
+fix the problem. Once the agreed checks pass, hand back the file. A separate
+decision about publishing can wait for permission.
 
 | A familiar failure | The question a method brings into focus |
 |---|---|
@@ -60,6 +68,33 @@ method when the task exposes a question that the ordinary check cannot settle.
 | Process consumes more effort than the task. | What is the smallest check that could change the next action? |
 
 ## See it in use
+
+### Try a repair in a local copy
+
+From a checkout of v8.0.0, use Python 3.12. No account or network is
+needed. Judge whether each edit took effect, see which setting
+a new process reads, then find out why the change disappears on restart.
+
+```bash
+python plugins/epistemic-skills/examples/landing/demo.py --practice
+```
+
+The [exercise](plugins/epistemic-skills/examples/landing/README.md)
+uses temporary files. Omit `--practice` to watch the whole sequence.
+Try `--compare` to see four shops return the same number of items after
+restart. Which kept the setting, and which filled the right order?
+
+### Check the evidence behind a method
+
+```bash
+python plugins/epistemic-skills/evidence.py --skill triage
+```
+
+An earlier Triage trial scored 4 of 12. After corrections to the test,
+the same answers scored 9 of 12. The checker shows both readings. Remove
+`--skill triage` to check the suite or add `--json` for a report.
+[How to read the results](plugins/epistemic-skills/evals/REPLAY.md)
+explains which checks use saved answers and which use synthetic examples.
 
 ### Illustrative scenario: a service still uses an old setting after a change
 
@@ -81,37 +116,43 @@ The handbook has [three worked examples](docs/handbook/pages/Workflow-Recipes.md
 
 ### One recorded use
 
-When the ZMS Labs showcase was first published in full, on 19 September 2026,
-the Codex agent publishing it checked whether the site matched the files it was
-meant to contain. The task record names the method as Did It Land. The site then
-had 28 files, and its file list disagreed with 14 of them because of a
-line-ending mismatch between the working copy and the files Git stored. After
-the fix none disagreed, and all 28 files fetched from the live site matched
-their committed fingerprints (SHA-256 hashes). It is one task, not a measured improvement. The
-[case study](https://sternone.net/case-studies/epistemic-skills/#walkthrough)
-walks through it, and `python scripts/replay_manifest_case.py`, run in a full
-clone of the [showcase repository](https://github.com/ZMS-Labs/showcase),
-replays the 14 and the 0 with only Python and Git.
+The [ZMS Labs showcase case study](https://sternone.net/case-studies/epistemic-skills/#walkthrough)
+describes a Did It Land check during publication on 19 September 2026.
+The Codex agent found that 14 of 28 file fingerprints differed because
+the working copy and Git used different line endings. After the fix,
+all 28 files fetched from the site matched their committed SHA-256 hashes.
+This single task cannot establish how often the method helps. The
+[showcase project retired its public replay](https://github.com/ZMS-Labs/showcase/pull/104).
 
 ## Five-minute start
 
 1. Install one copy for your host, meaning the AI tool the skills run in, such as Claude Code or Codex. Use the [installation guide](docs/INSTALLATION.md), and don't install the skills twice, once through the tool's own plugin system and again as a generic skills install.
-2. Reload the tool or start a new task. Check the tag's full skill count, and that the tool loaded the skills from the copy you installed.
-3. Load `epistemic`, or call the method you need directly. Nothing else has to be set up first.
+2. Reload the tool or start a new task. Check the names and source paths you chose. For a complete install, verify the tag's full skill count (17 for 8.0).
+3. Open the method you need directly, or load `epistemic` for help choosing one. If you installed only skill folders, check [which files the method needs](docs/INSTALLATION.md#generic-harness).
 4. Give it a real task. Say what outcome you want, give it the context it needs, and keep the control over scope and permissions you would normally keep.
 
-For a tool without its own plugin system:
-
-The following command targets the proposed 7.3 release; use it only after publication is verified.
+For a tool without its own plugin system, install the skill folders
+from the version tag. Some methods also need [shared package files](docs/INSTALLATION.md#generic-harness).
 
 ```bash
-npx skills add https://github.com/ZMS-Labs/epistemic-skills/tree/v7.3.0/plugins/epistemic-skills/skills
+npx skills add https://github.com/ZMS-Labs/epistemic-skills/tree/v8.0.0/plugins/epistemic-skills/skills
 ```
 
-Example request after installation:
+Try this with Triage alone. The CSV has no header.
 
-> Use Perspective to check whether this migration plan has a rollback blind
-> spot. Explain what, if anything, should change, then continue the review.
+> Use Triage to explain why my line counter reports three and the importer
+> reports two. Show how to tell whether a record went missing. Leave the
+> export unchanged.
+
+```csv
+1,"north
+wing"
+2,"south"
+```
+
+A CSV reader should find two records. Check that the first field after
+the ID contains the whole two-line value. Counting rows alone could
+miss a damaged value.
 
 How you call a skill differs from tool to tool, so use the mechanism your tool
 provides. The [start guide](docs/handbook/pages/Start-Here.md) covers loading a
@@ -128,9 +169,11 @@ Triage uses Superpowers' systematic-debugging method when it is installed and
 fits the problem, and its own procedure otherwise. You don't need Superpowers
 to install or use this package.
 
-Metacognate checks the agent's own reasoning. Perspective looks at a problem
-from one chosen angle. Gauntlet collects several reviews and weighs them
-into one verdict.
+Metacognate checks the agent's own reasoning. For a migration, a recent
+restore test may already answer how long rollback takes. If a concern
+remains, Perspective can examine it from one or several angles and return
+a finding. Use Gauntlet when a consequential choice needs a judgment across
+competing reviews, such as weighing downtime against the risk of losing orders.
 
 The [glossary](docs/handbook/pages/Glossary.md) explains the project's other terms.
 
@@ -168,9 +211,9 @@ one task can use more than one method.
 
 These summaries help you choose. Each method's `SKILL.md` is its canonical text,
 meaning the one agreed version: it sets when the method applies, its limits and
-its steps. The links above go to the development branch, which can include
-changes made after v7.2.0; the [v7.2.0 tag](https://github.com/ZMS-Labs/epistemic-skills/tree/v7.2.0/plugins/epistemic-skills/skills)
-holds the released text. The [handbook catalog](docs/handbook/pages/Skill-Catalog.md)
+its steps. On `main`, the links above follow ongoing development.
+Use the [v8.0.0 catalog](https://github.com/ZMS-Labs/epistemic-skills/tree/v8.0.0/plugins/epistemic-skills/skills)
+to read the versioned instructions. The [handbook catalog](docs/handbook/pages/Skill-Catalog.md)
 adds examples and comparisons for each method.
 
 ## Why the design looks this way
@@ -240,6 +283,9 @@ each kind of change, which files are generated from it, and which checks to run.
 
 | Claim | Evidence and boundary |
 |---|---|
+| 8.0 changes the instructions | Every earlier epoch predates the current trigger surface of its revised skill. The [Tier 0 offline checks](plugins/epistemic-skills/evals/REPLAY.md) test the instruments. They supply no fresh agent trials. |
+| Verify v8.0.0 | Match the [exact checks](https://github.com/ZMS-Labs/epistemic-skills/releases/download/v8.0.0/exact-gates.json), [designated review](https://github.com/ZMS-Labs/epistemic-skills/releases/download/v8.0.0/designated-review.json) and [publication receipt](https://github.com/ZMS-Labs/epistemic-skills/releases/download/v8.0.0/publication-receipt.json) to the same source commit. |
+| Previous release, v7.3.0 | The [release and verification assets](https://github.com/ZMS-Labs/epistemic-skills/releases/tag/v7.3.0) include the published bundles, checksums and receipts. |
 | v7.2.0 was published from the exact reviewed commit | The [publication receipt](https://github.com/ZMS-Labs/epistemic-skills/releases/download/v7.2.0/publication-receipt.json) binds the annotated tag, Release, assets, restored tag rule, and rejection probe to the candidate. |
 | Required checks passed on the v7.2.0 candidate | The [hosted gate receipt](https://github.com/ZMS-Labs/epistemic-skills/releases/download/v7.2.0/exact-gates.json) lists exact-commit workflows and CodeQL; the dispatch-only macOS custody diagnostic failed the known issue #162 assertions and is disclosed. |
 | The designated Codex reviewer approved v7.2.0 | The [review receipt](https://github.com/ZMS-Labs/epistemic-skills/releases/download/v7.2.0/designated-review.json) records GO from the agent that prepared the release in the same task context; it was neither independent nor blind. The new coverage-map fixtures do not prove live agent behavior. |
@@ -253,7 +299,7 @@ each kind of change, which files are generated from it, and which checks to run.
 | Comparative superiority is unproved | The [v6 to v7 comparison](plugins/epistemic-skills/evals/epistemic-flexibility/behavioral/results/2026-09-18-v7/RESULTS.md) stopped after its first run because the test environment loaded outside skills and blocked some commands, so there are no matched v6 and v7 runs to compare. An earlier exploratory experiment ran 72 blinded trials across four groups, with its main prediction registered in advance, and [found no measurable difference between the groups](plugins/epistemic-skills/evals/epistemic-flexibility/behavioral/results/2026-08-04-four-arm/RESULTS.md). The 2026-10-24 paired hard trials (rows below) are authored-scenario simulations, not field comparisons. |
 | The eight untested methods now have live epochs, failures included | The [2026-10-24 evidence program](docs/evidence-program/WAVE2-REPORT-2026-10-24.md) (preregistered, independently method-reviewed) shipped trigger-and-scope batteries for Epistemic, Metacognate, Perspective, Did It Land, Health, Triage, Watch and Manifest and ran live epochs. PASS: epistemic 13/13, triage trigger 13/13, watch 13/13, manifest 13/13, did-it-land trigger 13/13, and a first live evidence-locked-uat epoch 4/4 — that battery's record states its prior results were canned example responses, never agent behaviour. FAIL, as scored: metacognate 11/13, perspective 12/13, health 10/13, triage behaviour-oracle 4/12, context-audit second epoch 11/14, outsource second epoch 11/14 on the baseline-comparable line, and the open-questions second epoch, which produced no verdicts because the shipped scorer crashed on one mistyped response field; the FAIL is its recorded result and the baseline stays its latest scored epoch. |
 | Metacognate and Perspective scores are conformance readings only | The program's methodological review binds their reporting: the metacognate (11/13) and perspective (12/13) results state conformance to a battery-defined contract, and nothing stronger is claimed for either method anywhere. Dropping that qualifier would return their evidence grade to NONE. |
-| The Gauntlet arbitrator certification claim has narrowed | A preregistered control arm (E14) — an unaided arbitrator on the same planted-flaw cases — caught 8/10 by majority vote against the certified seat's 10/10 (sole comparator: the 2026-08-04 run). Under the frozen zone reading, the certification claim narrows to verdict-match only, where the control trails the seat 7/10 to 8/10. |
+| Gauntlet arbitration has historical diagnostics only | [E14](plugins/epistemic-skills/skills/gauntlet/evals/arbitrator-certification/README.md) credited 8/10 control catches by majority against 10/10 in August. The frozen interpretation narrowed the claim to verdict matching (7/10 versus 8/10). Models differed. A rule ignoring dossier content also matched 8/10. The AC-05 control explanations explicitly questioned the mocked test. The original scores stand. No new reviewer qualifies on this test. |
 | One paired trial supports a narrow value claim; the other is a recorded null | In partially blinded paired hard trials on authored scenarios (E15 — blinding was partial: arm information leaked through the response texts, per the [dated correction](docs/evidence-program/e15-2026-10-24/CORRECTION-2026-10-25.md), recorded in CORRECTIONS §C15), did-it-land's skill arm led on 6/6 scenarios — supported under the pre-registered reading. Triage's arm led on 1/6 — a recorded null: both arms sat at the rubric ceiling on four scenarios, so no skill-attributable lead was measured there. Both results are simulation on authored corpora, not field outcomes. |
 | Wave 2 ran on one model family; cross-model replication is pending | The preregistration named the claude-fable-5 family, but every Wave 2 subject, control arbitrator, and scorer ran as an isolated subagent of one coordinating runtime (Muse Wonder). Comparisons against the 2026-08-04 baselines are therefore descriptive, not cross-model replications. E16, the cross-model replication epoch, is PENDING: no second model family is genuinely available in this harness, and the epoch is recorded pending with that reason rather than simulated. |
 

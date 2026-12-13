@@ -27,17 +27,51 @@ improves reproducibility but does not guarantee discipline or independence.
 
 ## Reference Workflow
 
-`assets/gauntlet-workflow.template.js` expresses fan-out, barrier, evidence checks,
-gates and adjudication. Use it only on a host that actually supports its APIs.
-The host journal and meter are evidence only when executed and captured. A
-shipped template is not a live deployment or a promise of resume support.
+Use the reference Workflow only after selecting a panel and confirming
+the host supports its APIs. Keep the trusted package intact. From the
+Gauntlet folder, prepare a private copy outside the frozen evidence
+tree. Replace the example paths with the current run's paths.
+
+```sh
+python -IB scripts/prepare_workflow.py --selection /path/to/run/prompts/selection.json --out /path/to/run/prompts/panel.js
+```
+
+The builder replays the selection against the packaged registry. It
+writes a new file containing the axis, selection digest and selected
+cards, with no dossier or subject text. Keep the original files for
+replay. If the subject or assignments change, prepare a new run.
+
+Run the generated file with the two fields from the command's JSON
+output, `selectionPath` and `selectionSha256`. Include `dossierPath`,
+`evidenceRoot`, `subjectOneLine`, `docketMode`, `independence` and a
+`hypotheses` array (empty when appropriate). Check that paths resolve
+for the actual recipients. Omit manual role lists and judge arguments.
+The Workflow rejects conflicting copies before any role call.
+
+When reopening a saved Workflow, check the exact file against the
+current selection. Use the fresh output together. A stale path and a
+copied digest can agree with an old Workflow. It cannot open the
+named file to verify the pairing.
+
+```sh
+python -IB scripts/prepare_workflow.py --selection /path/to/run/prompts/selection.json --check /path/to/run/prompts/panel.js
+```
+
+A gate can return `INCOMPLETE` to stop before judgment. Retain the
+gap and any completed reports. Use the host journal and cost meter
+only when actually captured. The template cannot establish isolation,
+delivery, factual accuracy or support for resuming a run.
 
 Missing panel or required gate results leave the review incomplete. The template
-retains malformed findings instead of silently deleting them, and refuses GO
-while a material finding lacks its revision condition. A required gate's BLOCK
-cannot be voted away. Finalize and verify the material review record using the
-canonical scripts; template output alone does not establish factual correctness.
-The synthetic completion tests exercise this boundary, not an actual agent panel.
+rejects malformed packets and preserves each declared material finding in
+a successful return. It checks IDs, dispositions and declared anchors.
+Check the [persisted record](../runs/README.md#current-review-contract)
+against actual sources. Save each returned gate object as
+`gates/<id>.json`. The finalizer reads these responses directly.
+Missing revision conditions prevent resolution. A required gate's BLOCK
+cannot be voted away. Finalize and verify the review record using the
+canonical scripts. Synthetic completion tests leave factual correctness
+and real reviewer behavior untested.
 
 After initial comparison, use constructive synthesis for a revised candidate
 when useful. Recheck changed claims and their dependencies, preserve unaffected

@@ -116,6 +116,19 @@ def test_load_refuses_zero_and_multiple(workspace: Path) -> None:
     bound = Mission.load(workspace, actor="agent:x", mission_id="m-two")
     check("load-multiple-bound-resolves",
           bound.store.mission_dir.name == "m-two")
+    check("status-preserves-the-recorded-id", bound.status()["mission_id"] == "m-one")
+    before = bound.status()
+    for verb, action in [
+        ("approve", bound.approve),
+        ("note", lambda: bound.note("Do not record this on the wrong mission.")),
+        ("check", bound.check_resume),
+    ]:
+        try:
+            action()
+            check("mismatch-refuses-" + verb, False)
+        except CustodyError as exc:
+            check("mismatch-refuses-" + verb,
+                  "m-one" in str(exc) and "m-two" in str(exc) and bound.status() == before)
 
 
 def test_effect_writes_receipt_and_artifact(workspace: Path) -> None:
@@ -291,6 +304,11 @@ def test_resume_missing_receipt_is_drift(workspace: Path) -> None:
     for p in m.store.receipts_dir.glob("*.json"):
         p.unlink()
 
+    preview = m.check_resume()
+    check("inspect-unavailable-receipt",
+          preview["result"] == "attention" and preview["artifacts"] == [
+              {"path": "notes/a.md", "receipt": "req-1", "state": "receipt-missing-or-invalid"}]
+          and m.status()["status"] == "active")
     findings = m.resume()
     check("missing-receipt-reported", findings == ["RECEIPT-MISSING:req-1"])
     st = m.status()
@@ -470,6 +488,9 @@ def test_foreign_mission_receipt_is_not_this_missions_receipt(
         json.dumps(foreign, sort_keys=True), encoding="utf-8")
 
     check("foreign-receipt-refused", victim._load_receipt("req-same") is None)
+    check("inspect-refuses-foreign-receipt-without-claiming-absence",
+          victim.check_resume()["artifacts"] == [
+              {"path": "shared.txt", "receipt": "req-same", "state": "receipt-missing-or-invalid"}])
     # and the refusal surfaces as the drift it is, not as silence
     check("foreign-receipt-reads-as-receipt-missing",
           "RECEIPT-MISSING:req-same" in victim.resume())
@@ -758,6 +779,8 @@ def test_unreadable_receipt_never_crashes_and_is_never_called_lost(
     receipt_path = next((root / "missions" / "m" / "receipts").glob("*.json"))
     receipt_path.unlink()
     receipt_path.mkdir()          # present, and unreadable as a file
+    check("inspect-tracks-unreadable-separately", m.check_resume()["artifacts"] == [
+        {"path": "a.txt", "receipt": "req-1", "state": "receipt-unreadable"}])
 
     for verb in ("resume", "continuity_breaks", "orphaned_retired_receipts"):
         try:
@@ -902,6 +925,8 @@ def test_orphaned_retired_receipt_is_not_silent(workspace: Path) -> None:
     found = Mission.load(root, actor="agent:worker").orphaned_retired_receipts()
     check("orphaned-retired-receipt-reported",
           [f["request_id"] for f in found] == ["req-1"])
+    check("previously-admitted-receipt-is-distinct",
+          clean.check_resume().get("uncommitted_receipts") == [])
 
     # It must reach an operator, not merely exist on an object.
     out = subprocess.run(
@@ -1476,6 +1501,11 @@ def test_newer_receipt_supersedes_its_stale_predecessor(
                      encoding="utf-8")
 
     reloaded = Mission.load(workspace, actor="agent:worker")
+    preview = reloaded.check_resume()
+    check("newer-receipt-inspection", preview["result"] == "attention"
+          and preview["artifacts"] == [
+              {"path": "a.txt", "receipt": "req-new", "state": "receipt-newer-epoch"}]
+          and reloaded.status()["status"] == "active")
     findings = reloaded.resume()
     check("newer-receipt-no-false-drift",
           not any(f == "a.txt" or f.startswith("RECONCILIATION")
@@ -2094,6 +2124,39 @@ def test_effect_path_index_invalidates_on_same_count_tail_rewrite(
           == [("secrets/a.txt", "req-a")])
 
 
+def test_inspection_does_not_join_two_revisions(workspace: Path) -> None:
+    writer = open_mission(workspace, "m-report", "Check the report.")
+    writer.approve()
+    writer.record_effect("report", "first", "id")
+    reader = Mission.load(workspace, actor="agent:reader")
+    prior = reader._artifact_digest
+
+    def advance(rel):
+        result = prior(rel)
+        writer.note("The input changed.")
+        return result
+
+    reader._artifact_digest = advance
+    try:
+        reader.check_resume()
+        check("reject-changed-head", False)
+    except CustodyError as exc:
+        check("reject-changed-head", "checkpoint changed" in str(exc))
+    check("inspection-added-no-checkpoint", writer.status()["revision"] == 4)
+    # A surviving copy still has a readable identity, but the caller
+    # selected a different mission. Refuse before touching the artifact.
+    writer.store.mission_dir.rename(workspace / "missions" / "another-name")
+    copy = Mission.load(workspace, actor="agent:reader")
+    try:
+        copy.record_effect("report", "replacement", "replacement")
+        check("mismatch-effect-refused", False)
+    except CustodyError as exc:
+        check("mismatch-effect-refused", "another-name" in str(exc)
+              and copy.status()["revision"] == 4
+              and (workspace / "report").read_bytes() == b"first"
+              and not copy.store.receipt_path("replacement").exists())
+
+
 def test_resume_and_continuity_share_one_effect_index(
         workspace: Path) -> None:
     """Bulk readers must fingerprint the checkpoint chain only once each.
@@ -2128,6 +2191,11 @@ def test_resume_and_continuity_share_one_effect_index(
     m._effect_indexes = counted_index
     check("resume-index-preserves-clean-result", m.resume() == [])
     check("resume-index-built-once", index_calls == 1)
+
+    index_calls = 0
+    inspection = m.check_resume()
+    check("preview-index-built-once", index_calls == 1 and inspection["artifacts"] == [
+        {"path": "docs/shared.txt", "receipt": "req-15", "state": "matched"}])
 
     index_calls = 0
     check("continuity-index-preserves-clean-result",
@@ -2683,6 +2751,142 @@ def test_request_ids_are_never_reusable(workspace: Path) -> None:
           not (workspace / "y.md").exists())
 
 
+def test_retire_artifact_is_bound_to_the_current_write(workspace: Path) -> None:
+    m = open_mission(workspace, "m-retire", "Move the old file.",
+                     scope_out=["legacy/**"])
+    m.approve()
+    rel = "legacy/old.txt"
+    target = workspace / rel
+    m.record_effect(rel, "first", "old")
+    target.write_text("unrecorded", encoding="utf-8")
+    rid = 'new;" 1'
+    m.record_effect(rel, "second", rid)
+    m.record_effect("other.txt", "also", "other")
+    before = m.continuity_breaks()
+    receipts = {p.name: p.read_bytes() for p in m.store.receipts_dir.iterdir()}
+    target.unlink()
+    (workspace / "other.txt").unlink()
+
+    def refused(name, path=rel, request=rid, reason="obsolete"):
+        checkpoint = m.status()
+        try:
+            m.retire_artifact(path, request, reason)
+        except CustodyError:
+            check("retire-refuses-" + name, m.status() == checkpoint)
+        else:
+            check("retire-refuses-" + name, False)
+
+    refused("without-resume")
+    m.resume()
+    refused("wrong-path", path="other.txt")
+    refused("other-id", request="other")
+    refused("stale-id", request="old")
+    refused("unknown-id", request="unknown")
+    refused("blank", reason="\u200b  ")
+    target.write_text("present", encoding="utf-8")
+    refused("present")
+    target.unlink()
+    target.mkdir()
+    refused("directory")
+    target.rmdir()
+    try:
+        target.symlink_to("missing.txt")
+    except (OSError, NotImplementedError):
+        pass
+    else:
+        refused("dangling-symlink")
+        target.unlink()
+    receipt = m.store.receipt_path(rid)
+    receipt.unlink()
+    refused("missing-receipt")
+    receipt.write_bytes(receipts[receipt.name])
+    try:
+        m.note("reconciled: /retire-artifact {}")
+        check("retire-refuses-imitation", False)
+    except CustodyError:
+        check("retire-refuses-imitation", True)
+    original = Path.lstat
+
+    def denied(path):
+        if path == target:
+            raise PermissionError("read denied")
+        return original(path)
+
+    Path.lstat = denied
+    try:
+        refused("unprovable-absence")
+    finally:
+        Path.lstat = original
+    m.retire_artifact("./legacy/old.txt", rid, "Superseded by new.txt")
+    current = m.status()
+    preview = m.check_resume()
+    check("inspect-reports-absence-and-other-drift", preview["result"] == "attention"
+          and {a["path"]: a["state"] for a in preview["artifacts"]}
+          == {rel: "retired-absent", "other.txt": "mismatch"} and m.status() == current)
+    check("retire-preserves-other-marker", current["status"] == "reopened"
+          and current["state"]["unresolved_verdicts"] == ["RECONCILIATION:other.txt"])
+    check("retire-preserves-receipts",
+          receipts == {p.name: p.read_bytes() for p in m.store.receipts_dir.iterdir()}
+          and current["receipt_ids"] == ["old", rid, "other"])
+    check("retire-preserves-continuity",
+          len(before) == 1 and m.continuity_breaks() == before)
+    check("retire-only-removes-matching-drift", m.resume() == ["other.txt"])
+    m.reconcile("other.txt", "also", "restored")
+    m.begin_verification()
+    reviewer = Mission.load(workspace, actor="agent:reviewer")
+    try:
+        reviewer.record_verdict("PASS", "agent:reviewer", "declared-role-separation",
+                                "Checked rename.")
+        check("retire-keeps-scope", False)
+    except AcceptanceRefused as exc:
+        check("retire-keeps-scope", "legacy/old.txt" in str(exc))
+    target.write_text("second", encoding="utf-8")
+    preview = reviewer.check_resume()
+    check("inspect-returned-retired-file", preview["result"] == "attention"
+          and {"path": rel, "receipt": rid, "state": "retired-present"} in preview["artifacts"]
+          and reviewer.status()["status"] == "verifying")
+    try:
+        reviewer.record_verdict("PASS", "agent:reviewer", "declared-role-separation",
+                                "Checked rename.", scope_ack=[rel])
+        check("retire-refuses-pass-after-reappearance", False)
+    except AcceptanceRefused as exc:
+        check("retire-refuses-pass-after-reappearance", "retired" in str(exc))
+    check("retire-return-of-identical-bytes-is-drift", m.resume() == [rel])
+    m.reconcile(rel, "now intentional", "new-write")
+    check("retire-reconcile-reactivates",
+          m.resume() == [] and m.status()["status"] == "active")
+    target.unlink()
+    check("retire-reactivated-file-still-checked", m.resume() == [rel])
+
+
+def test_retirement_and_reuse_keep_draft_and_history(workspace: Path) -> None:
+    m = open_mission(workspace, "m-reuse", "Deliberate deletion.")
+    m.record_effect("a", "old", "original")
+    (workspace / "a").unlink()
+    m.resume()
+    m.retire_artifact("a", "original", "Removed obsolete draft.")
+    check("retire-no-approval", m.status()["status"] == "draft" and m.resume() == [])
+    summary = census_missions.summarize([census_missions.census(workspace)])
+    check("retire-all-absent-is-not-detached",
+          not summary["q6_zero_coverage_missions"]
+          and summary["q6_retired_artifacts"][0]["expected_absent"] == ["a"]
+          and not summary["q6_retired_artifacts"][0]["findings"])
+    (workspace / "a").write_text("old", encoding="utf-8")
+    summary = census_missions.summarize([census_missions.census(workspace)])
+    check("retire-census-rediscovery",
+          summary["q6_retired_artifacts"][0]["findings"] == ["a"])
+    (workspace / "a").unlink()
+    m.record_effect("a", "new", "fresh")
+    summary = census_missions.summarize([census_missions.census(workspace)])
+    check("retire-census-reuse", not summary["q6_retired_artifacts"])
+    gaps = m.continuity_breaks()
+    check("retire-deletion-explains-later-gap",
+          len(gaps) == 1 and gaps[0]["already_reconciled"]
+          and gaps[0]["observed_before_sha256"] is None and m.resume() == [])
+    (workspace / "a").unlink()
+    check("retire-fresh-effect-resumes-normal-check", m.resume() == ["a"])
+
+
 def test_reconcile_clears_exactly_one_marker(workspace: Path) -> None:
     """One receipt must not retire two unrelated obligations (merge-gate
     blocker 1): drift clears through reconcile with a FRESH id; the loss
@@ -2929,6 +3133,197 @@ def test_accept_requires_verifying_and_separation(workspace: Path) -> None:
     check("accept-pass-completes", st["status"] == "completed")
 
 
+def _assert_pass_refused(m: Mission, name: str, required: str) -> None:
+    before = m.status()
+    verdicts = list(m.store.mission_dir.glob("verdicts/*"))
+    try:
+        m.record_verdict("PASS", m.actor, "declared-role-separation", "Reviewed.")
+    except AcceptanceRefused as exc:
+        check(name, required in str(exc) and m.status() == before
+              and list(m.store.mission_dir.glob("verdicts/*")) == verdicts)
+    else:
+        raise AssertionError(name)
+
+
+def test_pass_checks_current_artifacts(workspace: Path) -> None:
+    m = open_mission(workspace, "m-pass", "Deliver one report.")
+    m.approve()
+    m.record_effect("report", "first", "one")
+    m.record_effect("./report", "latest", "two")
+    m.begin_verification()
+    reviewer = Mission.load(workspace, actor="reviewer")
+    artifact = workspace / "report"
+    artifact.write_bytes(b"first")
+    reviewer.verify_chain()
+    _assert_pass_refused(reviewer, "pass-refuses-rollback", "resume")
+    artifact.unlink()
+    _assert_pass_refused(reviewer, "pass-refuses-absent", "resume")
+    artifact.mkdir()
+    _assert_pass_refused(reviewer, "pass-refuses-directory", "report")
+    artifact.rmdir()
+    artifact.write_bytes(b"latest")
+    latest = m.store.receipt_path("two")
+    original = latest.read_bytes()
+    latest.unlink()
+    _assert_pass_refused(reviewer, "pass-refuses-lost", "two")
+    latest.write_text(json.dumps({**json.loads(original), "record": "receipt@2"}))
+    _assert_pass_refused(reviewer, "pass-refuses-newer", "two")
+    latest.write_bytes(original)
+    m.store.receipt_path("one").unlink()
+    reviewer.record_verdict("PASS", "reviewer", "declared-role-separation", "Reviewed.")
+    check("pass-newest-only", m.status()["status"] == "completed")
+
+
+def test_pass_refuses_every_recorded_contributor(workspace: Path) -> None:
+    m = open_mission(workspace, "m-writers", "Check the contributors.")
+    m.approve()
+    Mission.load(workspace, actor="writer").record_effect("a", "first", "one")
+    (workspace / "a").write_bytes(b"drift")
+    m.resume()
+    Mission.load(workspace, actor="fixer").reconcile("a", "correct", "two")
+    m.record_effect("b", "retire me", "three")
+    (workspace / "b").unlink()
+    m.resume()
+    Mission.load(workspace, actor="retirer").retire_artifact("b", "three", "Replaced.")
+    m.begin_verification()
+    m.store.receipt_path("one").unlink()  # first writer still in chain
+    for actor in ("WRITER", "fixer", "retirer"):
+        reviewer = Mission.load(workspace, actor=actor)
+        _assert_pass_refused(reviewer, f"refuse-pass-{actor}", "self-certification")
+    reviewer = Mission.load(workspace, actor="peer")
+    reviewer.record_verdict("PASS", "peer", "declared-role-separation", "Checked.")
+    check("independent-review-still-possible", m.status()["status"] == "completed")
+
+
+def test_pass_preserves_authorized_sibling_handoff(workspace: Path) -> None:
+    a = open_mission(workspace, "m-first", "First draft.")
+    a.approve()
+    a.record_effect("shared", "A", "one")
+    b = open_mission(workspace, "m-next", "Second draft.")
+    b.approve()
+    a.authorize_sibling("m-next", "shared", "Operator approved the second draft.")
+    b.record_effect("shared", "B", "two")
+    a.begin_verification()
+    reviewer = Mission.load(workspace, actor="peer", mission_id="m-first")
+    _assert_pass_refused(reviewer, "grant-alone-cannot-close", "resume")
+    preview = reviewer.check_resume()
+    check("inspect-sibling-needs-action", preview["result"] == "attention"
+          and preview["artifacts"] == [
+              {"path": "shared", "receipt": "one", "state": "sibling-change"}])
+    a.resume()
+    a.acknowledge_sibling("shared")
+    settled = a.status()
+    preview = a.check_resume()
+    check("inspect-acknowledged-sibling", preview["result"] == "consistent"
+          and preview["artifacts"] == [
+              {"path": "shared", "receipt": "one", "state": "acknowledged-sibling"}])
+    check("reuse-current-ack-on-resume", a.resume() == [] and a.status() == settled)
+    a.record_effect("shared", "A2", "three")
+    (workspace / "shared").write_bytes(b"B")
+    a.begin_verification()
+    _assert_pass_refused(reviewer, "new-local-write-invalidates-ack", "resume")
+    a.resume()
+    a.acknowledge_sibling("shared")
+    a.begin_verification()
+    b.record_effect("shared", "B", "another")
+    _assert_pass_refused(reviewer, "identical-bytes-new-sibling-receipt", "resume")
+    preview = a.check_resume()
+    check("inspect-needs-new-ack-even-at-same-bytes", preview["result"] == "attention"
+          and preview["artifacts"][0]["state"] == "sibling-change")
+    check("new-equal-write-needs-ack", a.resume() == ["DRIFT-SIBLING:shared"])
+    a.acknowledge_sibling("shared")
+    a.begin_verification()
+    b.record_effect("shared", "C", "four")
+    (workspace / "shared").write_bytes(b"B")
+    _assert_pass_refused(reviewer, "sibling-rollback", "resume")
+    check("rollback-stays-plain-drift", not a._scan_sibling_receipts(
+        "shared", sha256_file(workspace / "shared")))
+    (workspace / "shared").write_bytes(b"C")
+    _assert_pass_refused(reviewer, "different-sibling-receipt", "resume")
+    a.resume()
+    a.acknowledge_sibling("shared")
+    a.begin_verification()
+    reviewer.record_verdict("PASS", "peer", "declared-role-separation", "Checked.")
+    check("current-sibling-handoff-can-close", a.status()["status"] == "completed")
+
+
+def test_retired_sibling_cannot_explain_returned_bytes(workspace: Path) -> None:
+    a = open_mission(workspace, "m-first", "First draft.")
+    a.approve()
+    a.record_effect("shared", "A", "one")
+    b = open_mission(workspace, "m-next", "Second draft.")
+    b.approve()
+    a.authorize_sibling("m-next", "shared", "Operator approved the second draft.")
+    b.record_effect("shared", "B", "two")
+    a.resume()
+    a.acknowledge_sibling("shared")
+    a.begin_verification()
+    reviewer = Mission.load(workspace, actor="peer", mission_id="m-first")
+    target = workspace / "shared"
+    target.unlink()
+    b.resume()
+    b.retire_artifact("shared", "two", "Replaced.")
+    target.write_bytes(b"B")
+    _assert_pass_refused(reviewer, "retired-sibling", "resume")
+    check("retired-sibling-stays-plain-drift", a.resume() == ["shared"])
+
+
+def test_pass_scope_ack_cannot_precede_refusal(workspace: Path) -> None:
+    m = open_mission(workspace, "scope", "Report.", scope_out=["other/**"])
+    m.approve()
+    writer = Mission.load(workspace, actor="author")
+    writer.record_effect("other/output", "result", "id")
+    m.begin_verification()
+    before = m.status()
+    for actor in ("author", "peer"):
+        if actor == "peer":
+            (workspace / "other" / "output").write_bytes(b"edited after review")
+        reviewer = Mission.load(workspace, actor=actor)
+        try:
+            reviewer.record_verdict("PASS", actor, "declared-role-separation",
+                                    "Inspected.", scope_ack=["other/output"])
+        except AcceptanceRefused:
+            check(f"scope-no-preexisting-defect-{actor}", m.status() == before)
+        else:
+            raise AssertionError(actor)
+
+
+def test_required_operator_cannot_become_a_worker(workspace: Path) -> None:
+    try:
+        Mission.open(workspace, "bad", "Work.", "Operator", "operator",
+                     "operator-accepted", actor="steward")
+    except CustodyError:
+        check("operator-tier-separate-at-open", not (workspace / "missions").exists())
+    else:
+        check("operator-tier-separate-at-open", False)
+        return
+    m = open_mission(workspace, "op", "Work.", required_tier="operator-accepted")
+    m.approve()
+    op = Mission.load(workspace, actor="OPERATOR:example")
+    m.record_effect("a", "first", "one")
+    (workspace / "a").unlink()
+    m.resume()
+    before = m.status()
+    for name, operation in [
+        ("effect", lambda: op.record_effect("b", "data", "two")),
+        ("reconcile", lambda: op.reconcile("a", "data", "three")),
+        ("retire", lambda: op.retire_artifact("a", "one", "Intentional.")),
+    ]:
+        try:
+            operation()
+        except CustodyError as exc:
+            check(f"operator-tier-prevent-{name}", "operator" in str(exc)
+                  and m.status() == before and not (workspace / "a").exists()
+                  and not (workspace / "b").exists())
+        else:
+            raise AssertionError(name)
+    m.reconcile("a", "current", "fresh")
+    m.begin_verification()
+    op = Mission.load(workspace, actor="operator:example")
+    op.record_verdict("PASS", op.actor, "operator-accepted", "Independently checked.")
+    check("operator-can-still-accept", m.status()["status"] == "completed")
+
+
 def test_fail_is_clearable(workspace: Path) -> None:
     m = open_mission(workspace, "m-fail", "Ship safely.")
     m.approve()
@@ -2955,6 +3350,108 @@ def test_fail_is_clearable(workspace: Path) -> None:
                              reason="fix verified")
     st3 = m.status()
     check("fail-then-pass-completes", st3["status"] == "completed")
+
+
+def test_clear_fail_requires_later_committed_work(workspace: Path) -> None:
+    """Order survives tied clocks. A receipt on disk may have lost its checkpoint."""
+    from unittest.mock import patch
+    with patch("custody_mission.now_utc", return_value="2026-07-17T10:05:01Z"):
+        m = open_mission(workspace, "sessions", "Include the venue.")
+        m.approve()
+        m.record_effect("program", "10am", "before")
+        m.begin_verification()
+        r = Mission.load(workspace, actor="reader")
+        r.record_verdict("FAIL", r.actor, "declared-role-separation", "No venue")
+        before = m.status()
+        with patch.object(m.store, "write_checkpoint", side_effect=StoreError("busy")):
+            try:
+                m.record_effect("draft", "Main Hall", "interrupted")
+            except StoreError:
+                pass
+        for request_id in ("before", "interrupted"):
+            check("receipt-on-disk-" + request_id, m.store.receipt_path(request_id).is_file())
+            try:
+                m.clear_fail("venue", request_id)
+                check("unearned-clear-" + request_id, False)
+            except CustodyError:
+                check("unearned-clear-" + request_id, m.status() == before)
+        if m.status() != before:
+            return
+        m.record_effect("program", "10am, Main Hall", "after")
+        m.clear_fail("venue", "after")
+        check("same-second-fix-counts", m.status()["status"] == "active")
+        m.begin_verification()
+        r.record_verdict("FAIL", r.actor, "declared-role-separation", "No venue")
+        try:
+            m.clear_fail("venue", "after")
+            check("second-failure-needs-its-own-remedy", False)
+        except CustodyError:
+            check("second-failure-needs-its-own-remedy",
+                  m.status()["state"]["unresolved_verdicts"] == ["FAIL:No venue"])
+
+
+def test_clear_fail_matches_the_reason(workspace: Path) -> None:
+    for i, fragment in enumerate(("", " ", "FAIL", ":", "FAIL:No")):
+        root = workspace / str(i)
+        m = open_mission(root, "sessions", "Check both sessions.")
+        m.approve()
+        m.begin_verification()
+        r = Mission.load(root, actor="reader")
+        r.record_verdict("FAIL", r.actor, "declared-role-separation", "No venue")
+        m.record_effect("program", "Main Hall", "fix")
+        tip = m.status()
+        try:
+            m.clear_fail(fragment, "fix")
+            check(f"wrong-fail-fragment-{i}", False)
+        except CustodyError:
+            check(f"wrong-fail-fragment-{i}", m.status() == tip)
+    # The same spelling in the actual reason can be meaningful.
+    m = open_mission(workspace / "valid", "proof", "Report both outcomes.")
+    m.approve()
+    m.begin_verification()
+    r = Mission.load(workspace / "valid", actor="reader")
+    r.record_verdict("FAIL", r.actor, "declared-role-separation", "Missing FAIL column")
+    m.record_effect("outcomes", "PASS,FAIL", "fixed")
+    m.clear_fail("FAIL", "fixed")
+    check("real-fail-fragment", m.status()["status"] == "active")
+
+
+def test_clear_fail_uses_the_actual_decision(workspace: Path) -> None:
+    m = open_mission(workspace, "sessions", "Include the venue.")
+    m.approve()
+    m.begin_verification()
+    r = Mission.load(workspace, actor="reader")
+    r.record_verdict("FAIL", r.actor, "declared-role-separation", "No venue")
+    m.record_effect("program", "Main Hall", "repair")
+    before = m.status()
+    decision = m.store.mission_dir / "verdicts" / "4-FAIL.json"
+    raw = decision.read_bytes()
+    record = json.loads(raw)
+    for field, value in (("acceptor_id", "wrong"), ("revision", 6),
+                         ("mission_id", "another"), ("receipt_refs", ["other"]),
+                         ("verdict", "INCONCLUSIVE"), ("record", "acceptance-verdict@2")):
+        decision.write_text(json.dumps({**record, field: value}), encoding="utf-8")
+        try:
+            m.clear_fail("venue", "repair")
+            check("reject-unmatched-failure-" + field, False)
+        except CustodyError:
+            check("reject-unmatched-failure-" + field, before == m.status())
+        if m.status() != before:
+            return
+    decision.write_text("[]", encoding="utf-8")
+    try:
+        m.clear_fail("venue", "repair")
+        check("unreadable-failure-refused", False)
+    except CustodyError:
+        check("unreadable-failure-refused", before == m.status())
+    decision.write_bytes(raw)
+    # An interrupted later attempt with the same reason never won a revision.
+    stray = decision.with_name("6-FAIL.json")
+    stray.write_text(json.dumps({**record, "revision": 6, "utc": "2099-01-01T00:00:00Z"}),
+                     encoding="utf-8")
+    m.clear_fail("venue", "repair")
+    check("stray-decision-ignored-and-preserved", m.status()["status"] == "active"
+          and stray.is_file() and decision.read_bytes() == raw)
 
 
 def test_operator_tier(workspace: Path) -> None:
@@ -3893,7 +4390,7 @@ def test_scope_ack_is_normalised_like_the_findings(workspace: Path) -> None:
     receipt. "./secrets.env" and a trailing space both refused, and because
     `_norm_path` folds case only on NT, an ack captured in a runbook was
     platform-specific."""
-    spellings = ["secrets.env", "./secrets.env", "secrets.env ", ".\secrets.env"]
+    spellings = ["secrets.env", "./secrets.env", "secrets.env ", r".\secrets.env"]
     for i, spelling in enumerate(spellings):
         # a fresh workspace per spelling: reusing one store would collide on
         # revision ordering and mask the thing under test
@@ -4575,6 +5072,313 @@ def test_whitespace_bearing_path_can_be_acknowledged(workspace: Path) -> None:
     check("whitespace-path-is-acknowledgeable", isinstance(landed, int))
 
 
+def test_creation_never_replaces_an_existing_artifact(workspace: Path) -> None:
+    """The operator authorized the first creation, even if another copy looks identical."""
+    from unittest.mock import patch
+    m = open_mission(workspace, "agenda", "Create the first bulletin only.")
+    m.approve()
+    tip = m.status()
+    ref = m.verify_chain()["latest_checkpoint_sha256"]
+    path = workspace / "notice"
+    for label, content in (("empty", b""), ("same", b"Two"), ("other", b"Private draft")):
+        path.write_bytes(content)
+        try:
+            m.record_effect("notice", "Two", label, create_only=True)
+            check("create-only-refuses-" + label, False)
+        except CustodyError:
+            check("create-only-refuses-" + label, m.status() == tip and path.read_bytes() == content
+                  and not m.store.receipt_path(label).exists())
+    path.unlink()
+    original = Path.open
+    fired = []
+
+    def intervening_open(p, mode="r", *args, **kwargs):
+        if p == path.resolve() and mode in ("wb", "xb") and not fired:
+            fired.append(True)
+            with open(path, "xb") as other:
+                other.write(b"Arrived during creation")
+        return original(p, mode, *args, **kwargs)
+
+    with patch.object(Path, "open", intervening_open):
+        try:
+            m.record_effect("notice", "Two", "raced", create_only=True, reviewed_checkpoint=ref)
+            check("create-only-raced", False)
+        except CustodyError:
+            check("create-only-raced", bool(fired) and m.status() == tip
+                  and path.read_bytes() == b"Arrived during creation"
+                  and not m.store.receipt_path("raced").exists())
+    # Explicit replacement remains a separate valid operation.
+    receipt = m.record_effect("notice", "Two", "replace", reviewed_checkpoint=ref)
+    check("authorized-replacement", path.read_bytes() == b"Two"
+          and receipt["before_sha256"] == sha256_bytes(b"Arrived during creation"))
+    try:
+        (workspace / "held").symlink_to("future")
+    except (NotImplementedError, OSError):
+        return
+    try:
+        m.record_effect("held", "Two", "linked", create_only=True)
+        check("existing-name-is-occupied", False)
+    except CustodyError:
+        check("existing-name-is-occupied", (workspace / "held").is_symlink()
+              and not (workspace / "future").exists() and not m.store.receipt_path("linked").exists())
+
+
+def test_competing_artifact_writer_leaves_no_second_file(workspace: Path) -> None:
+    """Even different paths and IDs would compete for the same next checkpoint."""
+    from unittest.mock import patch
+    for action in ("effect", "reconcile"):
+        ws = workspace / action
+        m = open_mission(ws, "agenda", "Record the times.")
+        m.approve()
+        if action == "reconcile":
+            m.record_effect("notice", "9am", "early")
+            (ws / "notice").write_bytes(b"11am")
+            m.resume()
+        other = Mission.load(ws, actor="agent:later")
+        write = m.store.write_receipt
+        refused = []
+
+        def overlap(record):
+            try:
+                other.record_effect("title", "Opening", "heading")
+            except StoreError as exc:
+                refused.append("busy" in str(exc) and "may already" not in str(exc))
+            return write(record)
+
+        with patch.object(m.store, "write_receipt", overlap):
+            try:
+                update = m.reconcile if action == "reconcile" else m.record_effect
+                update("notice", "10am", "morning")
+            except (CustodyError, StoreError):
+                check("first-file-commits-" + action, False)
+        check("only-one-file-written-" + action, refused == [True]
+              and not (ws / "title").exists() and not m.store.receipt_path("heading").exists()
+              and (ws / "notice").read_bytes() == b"10am"
+              and m.status()["receipt_ids"][-1:] == ["morning"]
+              and m.verify_chain()["chain_ok"])
+        if refused == [True]:
+            other.record_effect("title", "Opening", "heading")
+            check("released-after-completion-" + action,
+                  m.status()["receipt_ids"][-1:] == ["heading"])
+
+
+def test_effect_rechecks_work_since_preparation(workspace: Path) -> None:
+    """The other writer might have finished before this one takes its turn."""
+    from unittest.mock import patch
+    m = open_mission(workspace, "agenda", "Record the times.")
+    m.approve()
+    other = Mission.load(workspace, actor="agent:later")
+    inspect = m._effect_union_entries
+
+    def update(*args, **kwargs):
+        result = inspect(*args, **kwargs)
+        other.record_effect("notice", "11am", "updated")
+        return result
+
+    with patch.object(m, "_effect_union_entries", update):
+        try:
+            m.record_effect("notice", "10am", "morning")
+            check("stale-writer-refused", False)
+        except (CustodyError, StoreError):
+            check("stale-writer-refused", (workspace / "notice").read_bytes() == b"11am"
+                  and not m.store.receipt_path("morning").exists()
+                  and m.status()["receipt_ids"] == ["updated"])
+
+
+def test_cancellation_after_acknowledgment_stands(workspace: Path) -> None:
+    from unittest.mock import patch
+    m = open_mission(workspace, "agenda", "Record the times.")
+    m.approve()
+    other = Mission.load(workspace, actor="operator:example")
+    junk = workspace / "missions" / ".junk" / "checkpoints"
+    junk.mkdir(parents=True)
+    (junk / "r00000001.json").write_bytes(b"{")
+    write = m._write_next
+
+    def stop(*args, **kwargs):
+        record = write(*args, **kwargs)
+        if record["revision"] == 3:
+            other.cancel("Venue closed.")
+        return record
+
+    with patch.object(m, "_write_next", stop):
+        try:
+            m.record_effect("notice", "10am", "morning", acknowledge_unreadable=[".junk"])
+            check("no-resurrection-after-stop", False)
+        except (CustodyError, StoreError):
+            check("no-resurrection-after-stop", not (workspace / "notice").exists()
+                  and m.status()["status"] == "cancelled" and m.status()["revision"] == 4
+                  and not m.store.receipt_path("morning").exists())
+
+
+def test_uncommitted_receipt_is_visible_without_claiming_the_file(workspace: Path) -> None:
+    from unittest.mock import patch
+    m = open_mission(workspace, "agenda", "Record the times.")
+    m.approve()
+    m.record_effect("title", "Opening", "heading")
+    with patch.object(m.store, "write_checkpoint", side_effect=StoreError("interruption")):
+        try:
+            m.record_effect("notice", "10am", "morning")
+        except StoreError:
+            pass
+    residue = m.store.receipt_path("morning")
+    tip = m.status()
+    check("one-uncommitted-receipt", tip["receipt_ids"] == ["heading"]
+          and residue.is_file() and (workspace / "notice").read_bytes() == b"10am")
+    other = Mission.load(workspace, actor="agent:later")
+    report = other.check_resume()
+    check("interrupted-file-visible", report.get("uncommitted_receipts") == [residue.name]
+          and report["result"] == "attention" and not report["checkpoint_pending"]
+          and report["artifacts"] == [{"path": "title", "receipt": "heading", "state": "matched"}])
+    check("no-obligation-or-admission", other.resume() == [] and other.status() == tip)
+    other.cancel("Venue closed.")
+    row = census_missions.census(workspace)
+    item = row["missions"][0]
+    check("leftovers-visible-after-cancellation", item.get("uncommitted_receipts") == [residue.name]
+          and item["receipt_paths"] == ["title"] and not item["active"]
+          and not census_missions.summarize([row])["answers_are_partial"])
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out):
+        census_missions.main([str(workspace)])
+    check("terminal-census-names-leftover", residue.name in out.getvalue())
+
+
+def test_unavailable_receipt_list_is_unknown(workspace: Path) -> None:
+    m = open_mission(workspace, "agenda", "Record the times.")
+    m.approve()
+    m.store.receipts_dir.write_bytes(b"unavailable")
+    report = m.check_resume()
+    check("no-inference-from-unreadable-directory", report["result"] == "attention"
+          and "uncommitted_receipts" in report and report["uncommitted_receipts"] is None)
+    row = census_missions.census(workspace)
+    check("cannot-exclude-leftovers", census_missions.summarize([row])["answers_are_partial"]
+          and row["missions"][0].get("uncommitted_receipts") is None)
+
+
+def test_effect_failure_after_the_file_write(workspace: Path) -> None:
+    from unittest.mock import patch
+    for step in ("write_receipt", "write_checkpoint"):
+        ws = workspace / step
+        worker = open_mission(ws, "agenda", "Record the session times.")
+        worker.approve()
+        with patch.object(worker.store, step, side_effect=StoreError("interruption")):
+            try:
+                worker.record_effect("notice", "10am", "morning", create_only=True)
+                check(step + "-refusal", False)
+            except StoreError as exc:
+                text = str(exc).lower()
+                check(step + "-inspect-before-retrying",
+                      all(word in text for word in ("inspect", "morning", "notice", "interruption"))
+                      and (ws / "notice").read_bytes() == b"10am"
+                      and worker.status()["receipt_ids"] == []
+                      and worker.store.receipt_path("morning").exists() == (step == "write_checkpoint"))
+
+
+def test_effect_checks_the_review_before_writing(workspace: Path) -> None:
+    from unittest.mock import patch
+    worker = open_mission(workspace, "agenda", "Write the morning schedule.")
+    worker.approve()
+    other = Mission.load(workspace, actor="operator:example")
+    reviewed = worker.verify_chain()["latest_checkpoint_sha256"]
+    original = worker._effect_union_entries
+    fired = []
+
+    def update(*args, **kwargs):
+        entries = original(*args, **kwargs)
+        fired.append(other.amend_authority("Stop the calendar work."))
+        return entries
+
+    with patch.object(worker, "_effect_union_entries", update):
+        try:
+            worker.record_effect("paper/notice", "News", "morning", reviewed_checkpoint=reviewed)
+            check("changed-after-inspection", False)
+        except CustodyError as exc:
+            check("changed-after-inspection", "checkpoint" in str(exc) and fired == [3]
+                  and not (workspace / "paper").exists()
+                  and not worker.store.receipt_path("morning").exists()
+                  and worker.status()["revision"] == 3)
+
+
+def test_only_committed_verdict_survives_a_conflict(workspace: Path) -> None:
+    """A losing writer must neither replace the winner nor leave its own verdict."""
+    import custody_mission
+    tier = "declared-role-separation"
+    for action in ("PASS", "FAIL", "note"):
+        root = workspace / action
+        m = open_mission(root, "agenda", "Check the sessions.")
+        m.approve()
+        m.record_effect("notice", "Morning", "one")
+        m.begin_verification()
+        first = Mission.load(root, actor="early")
+        other = Mission.load(root, actor="other")
+        write = custody_mission.atomic_write_json
+        fired = []
+
+        def interleave(path, record, **flags):
+            if record["record"] == "acceptance-verdict@1" and not fired:
+                fired.append(True)
+                if action == "note":
+                    other.note("Wait for the venue.")
+                else:
+                    other.record_verdict(action, other.actor, tier, "Second inspection")
+            return write(path, record, **flags)
+
+        custody_mission.atomic_write_json = interleave
+        try:
+            first.record_verdict("PASS", first.actor, tier, "First inspection")
+            check("losing-verdict-refused-" + action, False)
+        except StoreError:
+            check("losing-verdict-refused-" + action, bool(fired))
+        finally:
+            custody_mission.atomic_write_json = write
+        tip = m.status()
+        files = list(m.store.mission_dir.glob("verdicts/*.json"))
+        check("checkpoint-winner-" + action, m.verify_chain()["chain_ok"]
+              and tip["revision"] == 5 and tip["written_by"] == other.actor)
+        if action == "note":
+            check("no-verdict-on-a-note", not files and tip["status"] == "verifying")
+            check("fresh-verdict-after-note",
+                  first.record_verdict("PASS", first.actor, tier, "Rechecked") == 6)
+        else:
+            rows = [json.loads(p.read_bytes()) for p in files]
+            check("verdict-agrees-with-winner-" + action, len(rows) == 1
+                  and rows[0]["acceptor_id"] == other.actor
+                  and rows[0]["revision"] == tip["revision"]
+                  and rows[0]["receipt_refs"] == ["one"]
+                  and rows[0]["verdict"] == action and rows[0]["reason"] == "Second inspection"
+                  and tip["state"]["notes"][-1] == action + ": Second inspection")
+
+
+def test_interrupted_verdict_is_preserved_for_inspection(workspace: Path) -> None:
+    from unittest.mock import patch
+    m = open_mission(workspace, "book", "Check all sections.")
+    m.approve()
+    m.begin_verification()
+    r = Mission.load(workspace, actor="reader")
+    tier = "declared-role-separation"
+    with patch.object(r.store, "write_checkpoint", side_effect=OSError("interruption")):
+        try:
+            r.record_verdict("PASS", r.actor, tier, "First review")
+        except OSError:
+            pass
+    saved = m.store.mission_dir / "verdicts" / "4-PASS.json"
+    raw = saved.read_bytes()
+    check("interruption-open", m.status()["status"] == "verifying" and m.verify_chain()["chain_ok"])
+    fresh = Mission.load(workspace, actor="next")
+    try:
+        fresh.record_verdict("PASS", fresh.actor, tier, "Second review")
+        check("interruption-inspect-first", False)
+    except StoreError as exc:
+        check("interruption-inspect-first", "4-PASS.json" in str(exc)
+              and "checkpoint" in str(exc) and "interrupt" in str(exc)
+              and saved.read_bytes() == raw and m.status()["revision"] == 3)
+    m.note("First review was interrupted before its checkpoint. Reviewed the record.")
+    pin = fresh.check_resume()["checkpoint_sha256"]
+    check("interruption-review-again", fresh.record_verdict(
+        "PASS", fresh.actor, tier, "New inspection", reviewed_checkpoint=pin) == 5
+        and m.status()["status"] == "completed" and saved.read_bytes() == raw)
+
+
 def test_scope_ack_whitespace_case_table(workspace: Path) -> None:
     """The ack rule is a case table, not one example -- and the row that looks
     redundant is the one that decides it.
@@ -4607,7 +5411,75 @@ def test_scope_ack_whitespace_case_table(workspace: Path) -> None:
         check(f"ack-table-{label}", got == expected)
 
 
-def _pass_with_racer(workspace: Path, label: str, racer_action):
+def test_review_follows_the_inspected_checkpoint(workspace: Path) -> None:
+    tier = "declared-role-separation"
+    m = open_mission(workspace, "calendar", "Publish both sessions.")
+    m.approve()
+    m.record_effect("notice", "Morning, afternoon", "one")
+    m.begin_verification()
+    r = Mission.load(workspace, actor="reader")
+    reviewed = r.check_resume()["checkpoint_sha256"]
+    m.amend_authority("Also include an evening session.")
+    current = r.check_resume()
+    fresh = current["checkpoint_sha256"]
+    check("changed-requirement-same-status", fresh != reviewed
+          and current["result"] == "consistent" and current["status"] == "verifying")
+    tip = m.status()
+    for label, ref in (("old", reviewed), ("blank", ""), ("none", None),
+                       ("short", fresh[:12]), ("wrong-type", True)):
+        for verdict in ("PASS", "FAIL", "INCONCLUSIVE"):
+            try:
+                r.record_verdict(verdict, r.actor, tier, "Inspected both.",
+                                 reviewed_checkpoint=ref)
+                check(f"review-{label}-{verdict}", False)
+            except AcceptanceRefused as exc:
+                check(f"review-{label}-{verdict}", "checkpoint" in str(exc)
+                      and m.status() == tip and not list(m.store.mission_dir.glob("verdicts/*")))
+    (workspace / "notice").write_text("Other", encoding="utf-8")
+    try:
+        r.record_verdict("PASS", r.actor, tier, "Reviewed.", reviewed_checkpoint=fresh)
+        check("pin-still-checks-bytes", False)
+    except AcceptanceRefused:
+        check("pin-still-checks-bytes", m.status() == tip)
+    (workspace / "notice").write_text("Morning, afternoon", encoding="utf-8")
+    r.record_verdict("FAIL", r.actor, tier, "No evening session.", reviewed_checkpoint=fresh)
+    check("reconsidered-review-can-reopen", m.status()["status"] == "reopened")
+    m.record_effect("notice", "Morning, afternoon, evening", "two")
+    m.clear_fail("evening", "two")
+    m.begin_verification()
+    final = r.check_resume()["checkpoint_sha256"]
+    (workspace / "elsewhere").write_text("private", encoding="utf-8")
+    r.record_verdict("PASS", r.actor, tier, "All three.", reviewed_checkpoint=final)
+    check("fresh-review-follows-remedy", m.status()["status"] == "completed"
+          and m.status()["prev_checkpoint_sha256"] == final)
+
+
+def test_review_cannot_rebind_after_inspection(workspace: Path) -> None:
+    m = open_mission(workspace, "book", "Check the book.")
+    m.approve()
+    m.begin_verification()
+    r = Mission.load(workspace, actor="reader")
+    ref = r.check_resume()["checkpoint_sha256"]
+    check_pass = r._check_pass
+
+    def finish_check(latest):
+        check_pass(latest)
+        # Same path, ID, revision and meaning, different checkpoint bytes.
+        tail = m.store.checkpoint_paths()[-1]
+        tail.write_bytes(tail.read_bytes() + b"\n")
+
+    r._check_pass = finish_check
+    try:
+        r.record_verdict("PASS", r.actor, "declared-role-separation", "Ready.",
+                         reviewed_checkpoint=ref)
+        check("review-no-late-rebinding", False)
+    except (StoreError, AcceptanceRefused):
+        check("review-no-late-rebinding", m.status()["status"] == "verifying"
+              and sha256_file(m.store.checkpoint_paths()[-1]) != ref
+              and not list(m.store.mission_dir.glob("verdicts/*")))
+
+
+def _pass_with_racer(workspace: Path, label: str, racer_action, *, pin=False):
     """Drive a PASS-with-drift, letting `racer_action` write inside the window
     between the scope-ack checkpoint and the `completed` checkpoint.
 
@@ -4639,11 +5511,12 @@ def _pass_with_racer(workspace: Path, label: str, racer_action):
 
     store.load_latest = racing_load
     acceptor = Mission(store, workspace, actor="agent:acceptor")
+    options = {"reviewed_checkpoint": acceptor.check_resume()["checkpoint_sha256"]} if pin else {}
     try:
         outcome = acceptor.record_verdict(
             "PASS", acceptor_id="agent:acceptor",
             assurance_tier="declared-role-separation", reason="looks fine",
-            scope_ack=["secrets.env"])
+            scope_ack=["secrets.env"], **options)
     except CustodyError as exc:
         outcome = exc
     finally:
@@ -4717,6 +5590,21 @@ def test_benign_write_in_the_window_does_not_block_the_pass(
     check("benign-note-in-window-preserved",
           "just looking" in final["state"]["notes"])
     check("benign-note-in-window-completes", final["status"] == "completed")
+
+
+def test_review_with_an_acknowledgment(workspace: Path) -> None:
+    fired, outcome, final, written = _pass_with_racer(
+        workspace / "alone", "alone", lambda r: None, pin=True)
+    check("review-includes-own-ack", bool(fired) and outcome == 6
+          and final["status"] == "completed" and written == ["6-PASS.json"])
+    fired, outcome, final, written = _pass_with_racer(
+        workspace / "note", "note", lambda r: r.note("Look again."), pin=True)
+    check("pinned-note-requires-reassessment",
+          bool(fired) and isinstance(outcome, AcceptanceRefused)
+          and "acknowledg" in str(outcome) and "5" in str(outcome)
+          and not written and final["status"] == "verifying"
+          and final["state"]["notes"][-2].startswith("scope-ack by")
+          and final["state"]["notes"][-1] == "Look again.")
 
 
 def test_hard_link_is_reported_not_silent(workspace: Path) -> None:
@@ -6477,6 +7365,53 @@ def test_census_reports_partial_coverage_when_a_probe_fails(
           not any(name.endswith("::m-cov") for name in clean_names))
 
 
+def test_census_unresolvable_retirement_preserves_other_roots(workspace: Path) -> None:
+    damaged = workspace / "damaged"
+    sibling = workspace / "sibling"
+    damaged.mkdir()
+    sibling.mkdir()
+    m = open_mission(damaged, "m-retired", "Retire the old file.")
+    m.approve()
+    m.record_effect("old", "gone", "first")
+    old = damaged / "old"
+    old.unlink()
+    m.resume()
+    m.retire_artifact("old", "first", "Superseded")
+    m.record_effect("good", "kept", "second")
+    other = open_mission(sibling, "m-good", "Inspect this root too.")
+    other.record_effect("present", "ok", "third")
+    try:
+        old.symlink_to("old")
+    except (OSError, NotImplementedError):
+        # Some Windows accounts cannot create links. Exercise the same
+        # failed resolution without relying on that privilege.
+        old.write_text("returned", encoding="utf-8")
+    original = Path.resolve
+
+    def resolve(path, *args, **kwargs):
+        if path == old and not old.is_symlink():
+            raise RuntimeError("unresolvable path")
+        return original(path, *args, **kwargs)
+
+    output = io.StringIO()
+    Path.resolve = resolve
+    try:
+        with contextlib.redirect_stdout(output):
+            rc = census_missions.main(["--json", str(damaged), str(sibling)])
+    finally:
+        Path.resolve = original
+    report = json.loads(output.getvalue())
+    summary = report["summary"]
+    check("census-retired-loop-partial",
+          rc == 0 and summary["answers_are_partial"] and summary["q4_unprobed_artifacts"])
+    check("census-retired-loop-finding-preserved",
+          summary["q6_retired_artifacts"][0]["findings"] == ["old"])
+    check("census-retired-loop-unknown-and-other-confirmed",
+          summary["q6_coverage_unknown"][0]["artifacts_confirmed_present"] == 1)
+    check("census-retired-loop-next-root-inspected",
+          report["roots"][1]["missions"][0]["artifacts_present_under_root"] == 1)
+
+
 def test_census_orphan_probe_failure_is_partial_not_absence(
         workspace: Path) -> None:
     """`Path.exists()` converts EVERY OSError into False, so a retired-receipt
@@ -6711,6 +7646,19 @@ TESTS = [
     test_link_count_is_none_when_the_artifact_is_gone,
     test_status_is_revalidated_after_the_scope_ack_checkpoint,
     test_benign_write_in_the_window_does_not_block_the_pass,
+    test_only_committed_verdict_survives_a_conflict,
+    test_creation_never_replaces_an_existing_artifact,
+    test_effect_checks_the_review_before_writing,
+    test_competing_artifact_writer_leaves_no_second_file,
+    test_effect_rechecks_work_since_preparation,
+    test_cancellation_after_acknowledgment_stands,
+    test_effect_failure_after_the_file_write,
+    test_uncommitted_receipt_is_visible_without_claiming_the_file,
+    test_unavailable_receipt_list_is_unknown,
+    test_interrupted_verdict_is_preserved_for_inspection,
+    test_review_follows_the_inspected_checkpoint,
+    test_review_cannot_rebind_after_inspection,
+    test_review_with_an_acknowledgment,
     test_whitespace_bearing_path_can_be_acknowledged,
     test_scope_ack_whitespace_case_table,
     test_empty_scope_declares_nothing_and_flags_nothing,
@@ -6751,6 +7699,7 @@ TESTS = [
     test_scope_consistency_reuses_single_effect_index,
     test_scope_consistency_reuses_index_for_underivable_ids,
     test_effect_path_index_invalidates_on_same_count_tail_rewrite,
+    test_inspection_does_not_join_two_revisions,
     test_resume_and_continuity_share_one_effect_index,
     test_effect_path_index_does_not_retain_checkpoint_bytes,
     test_effect_path_index_uses_set_membership,
@@ -6788,12 +7737,23 @@ TESTS = [
     test_continuity_is_silent_on_sanctioned_recovery,
     test_request_ids_are_never_reusable,
     test_reconcile_clears_exactly_one_marker,
+    test_retire_artifact_is_bound_to_the_current_write,
+    test_retirement_and_reuse_keep_draft_and_history,
     test_corrupt_receipt_degrades_to_drift,
     test_effect_duplicate_id_leaves_workspace_untouched,
     test_failed_effect_removes_the_directories_it_created,
     test_failed_mkdir_removes_the_ancestors_it_already_created,
     test_accept_requires_verifying_and_separation,
+    test_pass_checks_current_artifacts,
+    test_pass_refuses_every_recorded_contributor,
+    test_pass_preserves_authorized_sibling_handoff,
+    test_pass_scope_ack_cannot_precede_refusal,
+    test_retired_sibling_cannot_explain_returned_bytes,
+    test_required_operator_cannot_become_a_worker,
     test_fail_is_clearable,
+    test_clear_fail_requires_later_committed_work,
+    test_clear_fail_uses_the_actual_decision,
+    test_clear_fail_matches_the_reason,
     test_operator_tier,
     test_open_with_guards_roundtrip,
     test_open_without_guards_omits_fields,
@@ -6818,6 +7778,7 @@ TESTS = [
     test_open_refuses_a_sibling_whose_manifest_fails_verification,
     test_census_does_not_count_unapproved_guards_as_armed,
     test_census_reports_partial_coverage_when_a_probe_fails,
+    test_census_unresolvable_retirement_preserves_other_roots,
     test_census_orphan_probe_failure_is_partial_not_absence,
     test_discovery_stderr_escapes_control_characters,
     test_no_contract_module_keeps_the_control_permissive_escaper,

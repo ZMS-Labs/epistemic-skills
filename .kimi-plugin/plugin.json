@@ -1,7 +1,7 @@
 {
   "name": "epistemic-skills",
-  "version": "7.3.0",
-  "description": "The full epistemic-discipline collection in one package: an entry point plus sixteen disciplines for recon (territory mapping: brief, initiative, and external-candidate modes), resolve (question settling: derivation, literature, and probe instruments), goal authoring, outsource repo-backed external handoff with delegate and full-transfer modes, focused perspective-taking, adversarial review, evidence-locked acceptance, decision persistence with resumption re-anchoring, mission custody (the manifest seat), open-questions clarification, and context-audit instruction hygiene.",
+  "version": "8.0.0",
+  "description": "Epistemic Skills includes an entry point plus sixteen disciplines for checking evidence, decisions, handoffs and outcomes.",
   "author": {
     "name": "ZMS Labs",
     "url": "https://github.com/ZMS-Labs"
@@ -18,6 +18,7 @@
     "handoff"
   ],
   "skills": "./plugins/epistemic-skills/skills/",
+  "agents": "./plugins/epistemic-skills/agents/",
   "hooks": [
     {
       "event": "PreToolUse",
@@ -26,11 +27,11 @@
       "timeout": 10
     }
   ],
-  "skillInstructions": "Kimi Code tool mapping for Epistemic Skills:\n\n- When a skill asks the user a question, asks for a choice, or presents multiple-choice options, call Kimi Code's `AskUserQuestion` tool. Provide 1 question with 2-4 concrete options; put the recommended option first and suffix its label with `(Recommended)`. Do not render choices as plain assistant text unless `AskUserQuestion` is unavailable or the session is in auto permission mode.\n- When a skill refers to `TodoWrite` or a todo list, use Kimi Code's `TodoList` tool.\n- When a skill dispatches subagents or role agents \u2014 gauntlet Step 5 role panel, evidence-locked-uat actor / blinded verifier / deterministic judge \u2014 use Kimi Code's `Agent` tool. Do not pass `general-purpose` as `subagent_type`. Use `coder` for implementation and review roles, `explore` for read-only investigation, and `plan` for read-only design. Paste the full role definition from this plugin's `agents/<role>.md` into the subagent prompt; each role agent is a separate `Agent` call so contexts stay isolated. Keep dependent role calls sequential; use parallel or background `Agent` calls only for roles that are independent by design.\n- When a skill refers to the `Skill` tool, use Kimi Code's native `Skill` tool.\n- Use Kimi Code's `Read`, `Write`, `Edit`, `Bash`, `Grep`, `Glob`, `FetchURL`, and `WebSearch` tools by their actual exposed names. Search file contents with `Grep`; find files by path or pattern with `Glob`.\n- Run the gauntlet helper scripts (`skills/gauntlet/scripts/*.py`, stdlib-only) with `python` via `Bash`.",
+  "skillInstructions": "Use the tools available in this Kimi Code session. Resolve links relative to the file that contains them. Use the installed package for skills/, agents/ and contracts/. In a repository install, use plugins/epistemic-skills/ under the managed root. Avoid top-level checkout links.\n\n- Open a named method with Skill or Read. Use AskUserQuestion for a needed choice when available. Respect question limits and stops. Silence grants no permission. TodoList corresponds to TodoWrite.\n- For authorized isolated work, check the available Agent profiles. Use coder, explore or plan only where appropriate. Preserve separation and state any shared context. A separate call alone cannot establish independence.\n- For Gauntlet, verify the native role and selected card. For a generic role, follow the installed skill’s reference/runtime-role-binding.md. Run its Python helpers from that skill’s directory. Send only the prepared prompt through an authorized isolated call. A raw role template still lacks its persona.\n- Use Read, Write, Edit, Bash, Grep, Glob, FetchURL and WebSearch only within their actual scope.",
   "interface": {
     "displayName": "Epistemic Skills",
     "shortDescription": "Evidence-grounded methods for agentic work",
-    "longDescription": "Sixteen composable disciplines including recon (territory mapping: brief, initiative, and external-candidate modes), resolve (question settling: derivation, literature, and probe instruments), goal authoring, outsource repo-backed external handoff with delegate and full-transfer modes, focused perspective-taking, adversarial review, evidence-locked acceptance, decision persistence with resumption re-anchoring, mission custody (the manifest seat), open-questions clarification, and context-audit instruction hygiene.",
+    "longDescription": "Sixteen composable disciplines help examine consequential decisions and verify work. Open a requested method directly. Use the guide when setup or usage is unclear.",
     "developerName": "ZMS Labs",
     "websiteURL": "https://github.com/ZMS-Labs/epistemic-skills"
   }

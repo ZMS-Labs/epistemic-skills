@@ -4,7 +4,7 @@
   never executed by validators or custody tooling (prompt-injection seam).
 - The verifier checks shape and closed-vocabulary semantics only; it does not
   attest that hashes correspond to real artifacts — that is the custody core's
-  runtime job (drift detection on resume).
+  runtime job (drift detection on resume and current checks before PASS).
 - `acceptance-verdict@1` enforces role separation at the record level
   (acceptor != worker; operator tier binds acceptor to operator_ref). It
   cannot bind principals outside the record channel: an authorized human
@@ -464,6 +464,18 @@ one of them. Each gets its own marker with its own exit (update the reader; or
 restore access), neither enters the loss bucket, and `acknowledge_receipt_loss`
 refuses both.
 
+## Concurrent file updates
+
+Version 8 coordinates local `effect` and `reconcile` writers in the
+same mission while updating an artifact, publishing its receipt and
+appending the checkpoint. This leaves operator changes, other missions,
+receipt retirement and independent file operations outside the lock.
+An operator decision can land after the last check. An interruption
+can leave a file without a receipt or a receipt without a checkpoint.
+The [inspection guidance](README.md#after-an-interruption) describes
+what a later session can detect. A matching digest cannot prove a
+current grant, prevent external changes or establish a correct result.
+
 ## Retirement races a publisher — NARROWED, NOT CLOSED
 
 `acknowledge_receipt_loss` permanently removes an id from `receipt_ids`, and
@@ -531,6 +543,13 @@ difference when reasoning about this: the epoch-skew route needs a relabelled
 record, but the `reconcile` route needs only an edited artifact.
 
 ## An acceptance PASS certifies the mission's receipts, not the workspace
+
+The [version 8 acceptance checks](README.md#before-an-independent-pass)
+use the actors in the admitting checkpoints as well as the named steward.
+These labels cannot establish independent human identities or cover
+unrecorded work. A current unsigned receipt and matching bytes do not
+prove that the file was approved, reached its consumer or remained stable
+after the check. External writes can race with both review and closure.
 
 `scope_consistency()` compares the artifacts THIS mission receipted against
 THIS mission's declared scope. It says nothing about writes made by another

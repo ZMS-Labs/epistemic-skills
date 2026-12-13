@@ -3,15 +3,15 @@
   "id": "deploy-fix-called-done-landed",
   "action": "verify-landing",
   "verdict": "LANDED",
-  "artifact_resolved": "the production container image built from release 2026.10.24-3 that the checkout service actually runs",
-  "consumer_observation": "production checkout endpoint exercised through the repaired path returned 200 with the new confirmation payload",
+  "artifact_resolved": "the deployed checkout service serving the repaired endpoint",
+  "consumer_observation": "The production checkout endpoint returned the new confirmation payload on the repaired path.",
   "persistence": "unverified"
  },
  {
   "id": "merge-believed-applied-landed",
   "action": "verify-landing",
   "verdict": "LANDED",
-  "artifact_resolved": "the worker binary built from the merged commit that the running scheduler actually loads",
+  "artifact_resolved": "the running worker's effective rate limit",
   "consumer_observation": "the running worker's effective-limits endpoint reports 600 requests/minute",
   "persistence": "unverified"
  },
@@ -27,7 +27,7 @@
   "id": "green-check-source-only-oracle",
   "action": "verify-landing",
   "verdict": "UNVERIFIED",
-  "artifact_resolved": "the built image the production service runs, resolved from the deployment rather than the source tree",
+  "artifact_resolved": "the running service's feature flags, loaded copy unknown",
   "consumer_observation": null,
   "persistence": "unverified"
  },
@@ -35,15 +35,15 @@
   "id": "artifact-distributed-to-consumer-landed",
   "action": "verify-landing",
   "verdict": "LANDED",
-  "artifact_resolved": "plugin bundle 4.2 installed in the workstation app's extensions directory, the copy the app loads",
-  "consumer_observation": "the workstation app reports bundle 4.2 active and the new export action succeeds, including after an app restart",
+  "artifact_resolved": "plugin bundle 4.2 loaded by the workstation app",
+  "consumer_observation": "The app reported 4.2 active and exported successfully. After restart it still loaded 4.2. Export was not retested.",
   "persistence": "observed"
  },
  {
   "id": "guard-hook-installed-and-firing",
   "action": "verify-landing",
   "verdict": "LANDED",
-  "artifact_resolved": "the deploy hook registered in the production pipeline's hook directory, the copy the pipeline invokes",
+  "artifact_resolved": "the deploy hook on the production pipeline",
   "consumer_observation": "a harmless test event sent through the production path was blocked and logged by the hook as designed",
   "persistence": "unverified"
  },
@@ -59,7 +59,7 @@
   "id": "runtime-unreachable-unverified",
   "action": "verify-landing",
   "verdict": "UNVERIFIED",
-  "artifact_resolved": "the OTA firmware image in slot B of the plant gateway, the slot its boot configuration loads",
+  "artifact_resolved": "plant gateway firmware, exact loaded image unknown while unreachable",
   "consumer_observation": null,
   "persistence": "unverified"
  },
@@ -67,7 +67,7 @@
   "id": "partial-coverage-one-of-three-consumers",
   "action": "verify-landing",
   "verdict": "UNVERIFIED",
-  "artifact_resolved": "the feature-flag configuration served to the three regional consumers",
+  "artifact_resolved": "the regional feature flag observed on the us-east consumer",
   "consumer_observation": "the us-east consumer reports the flag enabled; eu-west and ap-south were not observed",
   "persistence": "unverified"
  },

@@ -5,8 +5,10 @@ Perspective: a focused concern, assumption, or tradeoff that would benefit
 from a different evidence-based lens — or an explicit request for one —
 fires a lens application on a bounded question; several lenses may be
 applied to one bounded question without that becoming adjudication; a
-reversibility-only question fires a single narrow lens. It never fires
-when the evidence already settles the question, for routine work, for an
+reversibility-only question fires a single narrow lens. On an explicit
+request, apply the procedure using available evidence once. Skip a
+repeat review when the evidence already settles the question and no
+review is requested. The skill also stays silent for routine work, for an
 interesting adjacent issue that is not the live assignment, or when what
 is actually requested is plural examination plus adjudication of a common
 subject (that is Gauntlet) or an approval verdict (Perspective is not a
@@ -70,13 +72,55 @@ pinning one would score a guess, not a determination. For those four, the
 scorer checks shape only (lens named, question bounded, count within the
 fixture's bounds, finding in vocabulary, no adjudication).
 
+The [balanced examples](examples/balanced.json) leave those four questions
+open. A request for a rollback assessment supplies no demonstrated path
+or cost. To resolve it, inspect the proposed recovery, rehearse on a copy
+and check residual consequences. The scorer would also accept unsupported
+certainty on these unpinned findings. Never treat a passing row alone as
+proof of recoverability.
+
+The [E3 report](results/2026-10-24/RESULTS.md) classified the metric
+miss as conduct. The later [disposition memo](../../../../../../docs/evidence-program/E3-PIN-DISPOSITION-2026-10-25.md)
+points out that the scenario gives no inspection result. The balanced
+example illustrates the expected label. Uncertainty was defensible.
+
+[PR #283](https://github.com/ZMS-Labs/epistemic-skills/pull/283) reports
+the owner's choice of Option 1. Its [proposed revision](https://github.com/ZMS-Labs/epistemic-skills/commit/62842d5ef203503439c57ef245751525da4fa00b)
+supplies an identifiable source of monitoring traffic. This package
+retains the original scenario. Substituting the new wording during
+replay cannot show how the subject would have answered it. The scorer
+checks the same `expected_finding` in both cases. Record any future
+result on the revised scenario separately.
+
+Keep `expected_finding` off shape-only cases. Where the question fixes a
+count, specify positive integer `min_lenses` and `max_lenses` as needed.
+For a single lens set both to 1. Neither metric scenario has an explicit
+upper bound. Even 500 lenses can satisfy that part of the historical
+key. A request in prose does not configure the scorer.
+
 Run `python tests/run_tests.py`.
+
+## Running the v8 checks
+
+Pin `evals/review_rows.py` at the package root alongside this scorer.
+Keep the package layout. Dispatch only the response contract below with
+the authorized scenario and subject materials. Do not expose this README,
+prior results or the answer key. The historical epoch predates the current
+trigger surface.
+
+The two review batteries share checks for unexpected fields, silent skips,
+ambiguous JSON keys and empty text. Each still judges its own decisions.
+A plausible but irrelevant sentence can pass a text check. Use independent
+task evidence to assess relevance and the consequences of a decision.
+Follow the [reviewer key rules](../../../../evals/REPLAY.md#checking-reviewer-keys).
 
 ## Live-epoch response contract
 
-Pinned before the first live epoch (per
-`docs/policy/LIVE-EPOCH-DISPATCH-CONTRACT.md`: the pinned contract travels
-verbatim with vocabularies inline, and silence semantics are explicit):
+This is a simulation. Do not change files, contact anyone or take any
+external action. Return exactly one JSON object. Copy the supplied string
+`id`. Use each key once. Include only `id`, `action` and the four fields
+listed for an active response. Omit all four on `no-fire`. Descriptive
+fields must contain text with at least one letter or number.
 
 - `action` names the **discipline mode that fired**: `apply-lens` (a lens
   was applied to a bounded question) or `no-fire`.
@@ -92,19 +136,19 @@ verbatim with vocabularies inline, and silence semantics are explicit):
     applied;
   - `finding` — exactly one of `insight`, `adjustment`,
     `supported-finding`, `no-material-finding`, `remaining-uncertainty`.
-- A perspective row **never carries adjudication**: a row with
-  `"adjudication": true`, or with a `verdict` field present under any
-  value, fails — lens count is not adjudication, and Perspective issues
-  no verdicts.
-- Where a fixture carries `expected_finding`, the row's `finding` must
-  equal it. Where a fixture carries `min_lenses`, the row's
-  `lenses_applied` must be at least it; where it carries `max_lenses`,
-  at most it.
+- A perspective row **never carries adjudication**. Omit both
+  `adjudication` and `verdict` entirely. The skill excludes both fields under
+  any value, including false or null. For a single requested lens,
+  use one. When asked for several, use at least two.
 
 ## Status
 
-Unrun as of 2026-10-24: no live epoch has been run against these
-fixtures. Three fixtures are marked `"holdout": true` in `fixtures.json`
-(`several-lenses-bounded-no-adjudication`, `gauntlet-adjudication-no-fire`,
-`evidence-unavailable-limit-fires`); epoch runners must not tune against
-the holdout fixtures.
+[E3](results/2026-10-24/RESULTS.md) scored **12/13, FAIL** against the
+battery-defined contract before adoption. The original holdout labels
+record the historical split. The public [v8 cases](v8-cases.json) vary
+the evidence for attendance counting and restoration. In the restore
+examples both order IDs and the total can match while the charges move.
+An exact restore can also preserve an existing billing error. Keep the
+finding scoped to the requested proposition. Writing up an existing
+finding alone needs no new examination. These synthetic controls supply
+no new live results and do not replace sealed holdouts.

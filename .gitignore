@@ -26,6 +26,11 @@ missions/
 !**/runs/*.example.jsonl
 !**/runs/README.md
 
+# A skill's run folder ships only its guide and named synthetic example.
+/plugins/epistemic-skills/skills/*/runs/*
+!/plugins/epistemic-skills/skills/*/runs/README.md
+!/plugins/epistemic-skills/skills/*/runs/ledger.example.jsonl
+
 # Local CI receipts describe a working tree, not a commit. They are written
 # outside the repository by default; this is belt-and-braces for older copies.
 docs/evidence/local-ci/

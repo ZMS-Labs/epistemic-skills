@@ -11,19 +11,20 @@ import sys
 import unicodedata
 from datetime import datetime, timezone
 from pathlib import Path
+from typing import NamedTuple
 
 from custody_store import (
     EpochSkew, MissionStore, StoreError, atomic_write_json, sha256_bytes,
     sha256_file,
 )
 from verify_mission_custody import (
-    TIERS, VERDICTS, _ID_RE, epoch_skew_anywhere, validate_record,
+    OPEN_STATES as _OPEN_STATES, TIERS, VERDICTS, _ID_RE, epoch_skew_anywhere,
+    resume_check_result, validate_record,
 )
 
-_OPEN_STATES = {"draft", "active", "reopened", "verifying"}
 _EFFECT_STATES = {"draft", "active", "reopened"}
 _TIER_RANK = {"declared-role-separation": 1, "operator-accepted": 2}
-_UNSET = object()  # amend sentinel: distinguishes "leave alone" from "clear"
+_UNSET = object()  # distinguishes an omitted option from an explicit None
 _GUARD_AUTHORITY_KEYS = ("actuator_guards", "guard_mode")
 assert set(_TIER_RANK) == TIERS, "tier rank table out of sync with verify_mission_custody.TIERS"
 
@@ -34,6 +35,10 @@ _ABS_DRIVE_RE = re.compile(r"^[A-Za-z]:")
 # checked.
 _MULTIPLY_LINKED = "multiply linked -- other names are not compared"
 _RETIRED_NOTE = "receipt loss acknowledged: "
+# Already reserved in older writers. A reconciled workspace path cannot
+# begin with '/', so no historical effect or user note can be misread as
+# an instruction to stop checking content. This event mints no receipt.
+_ARTIFACT_RETIRED = "reconciled: /retire-artifact "
 # Notes are the mission's append-only, hash-chained narrative AND the carrier
 # for retirement (checkpoint state is exact-field-closed in @1, so a
 # retired_ids field would break the schema). Machine-written notes therefore
@@ -619,17 +624,75 @@ def _normalize_relpath(path: str) -> str:
     return norm.rstrip("/") or norm
 
 
+def _artifact_key(rel: str) -> str:
+    norm = _normalize_relpath(rel)
+    return _ascii_case_fold(norm) if os.name == "nt" else norm
+
+
 def _same_artifact(left: str, right: str) -> bool:
     """Do two workspace-relative paths name the same artifact on THIS
     platform? Obligation markers must answer this the same way resume()
     answers it for drift keys, or an obligation raised under one spelling
     can never be discharged under another -- and since both name one
     physical file, that is a mission that can never legitimately close."""
-    left = _normalize_relpath(left)
-    right = _normalize_relpath(right)
-    if os.name == "nt":
-        return _ascii_case_fold(left) == _ascii_case_fold(right)
-    return left == right
+    return _artifact_key(left) == _artifact_key(right)
+
+
+def _artifact_retirements(checkpoint: dict) -> list[dict]:
+    """All deliberate removals, including paths subsequently written again."""
+    rows = []
+    for note in checkpoint["state"]["notes"]:
+        if not note.startswith(_ARTIFACT_RETIRED):
+            continue
+        try:
+            row = json.loads(note[len(_ARTIFACT_RETIRED):])
+        except ValueError as exc:
+            raise CustodyError("unreadable artifact retirement record") from exc
+        fields = {"request_id", "artifact_path", "reason", "actor"}
+        if (not isinstance(row, dict) or set(row) != fields | {"revision"}
+                or not all(isinstance(row[k], str) and row[k] for k in fields)
+                or type(row["revision"]) is not int
+                or not 1 <= row["revision"] <= checkpoint["revision"]):
+            raise CustodyError("invalid artifact retirement record")
+        rows.append(row)
+    return rows
+
+
+def _current_receipts(checkpoint: dict, paths: dict[str, str]) -> dict[str, str]:
+    """Last chain-bound request per path, even when its receipt is unreadable."""
+    return {_artifact_key(paths[rid]): rid for rid in checkpoint["receipt_ids"]
+            if rid in paths}
+
+
+class _Effects(NamedTuple):
+    paths: dict[str, str]
+    kinds: dict[str, str]
+    writers: dict[str, str]
+    sibling_acks: dict[str, str]
+
+
+class _ResumePlan(NamedTuple):
+    """Observations plus the change an authorized resume would record."""
+    findings: list[str]
+    discharged: list[str]
+    status: str
+    unresolved: list[str]
+    note: str | None
+
+
+def _sibling_note(rel: str, hit: dict) -> str:
+    return f"sibling-touched: {rel} by {hit['mission']} receipt {hit['receipt_id']}"
+
+
+def _active_retirements(checkpoint: dict, paths: dict[str, str]) -> dict[str, str]:
+    """Only retirements of the latest write still assert absence."""
+    events = _artifact_retirements(checkpoint)
+    if not events:
+        return {}
+    current = _current_receipts(checkpoint, paths)
+    return {r["request_id"]: r["artifact_path"] for r in events
+            if paths.get(r["request_id"]) == r["artifact_path"]
+            and current.get(_artifact_key(r["artifact_path"])) == r["request_id"]}
 
 
 def _first_effect_note(notes: list[str], kind: bool = False) -> str | None:
@@ -1356,7 +1419,7 @@ class Mission:
         self._mission_id: str | None = None
         self._effect_index_cache: tuple[
             tuple[tuple[str, str], ...],
-            tuple[dict[str, str], dict[str, str]],
+            _Effects,
         ] | None = None
 
     # -- construction -----------------------------------------------------
@@ -1388,6 +1451,8 @@ class Mission:
         _refuse_unprintable_identity(actor, "actor")
         _refuse_unprintable_identity(steward_ref, "steward_ref")
         _refuse_unprintable_identity(operator_ref, "operator_ref")
+        if required_tier == "operator-accepted" and operator_ref.casefold() == steward_ref.casefold():
+            raise CustodyError("operator-accepted requires a steward distinct from the operator")
         # The instruction is what the WHOLE mission is anchored to: scope,
         # acceptance and every later amendment are read against it, and it is
         # the one field `_verify_manifest` has always treated as immutable.
@@ -1773,6 +1838,22 @@ class Mission:
 
     # -- internal helpers ---------------------------------------------------
 
+    def _load_for_action(self) -> tuple[dict, Path]:
+        """Bind a proposed change to the identity in the selected directory.
+
+        A copied store can have a valid chain under a different name.
+        Keep status and discovery readable for diagnosis and existing
+        controls. Refuse before any receipt, artifact or checkpoint write.
+        """
+        latest, path = self.store.load_latest()
+        name = self.store.mission_dir.name
+        if latest["mission_id"] != name:
+            raise BindingInvalid(
+                f"selected mission {name!r} contains records for "
+                f"{latest['mission_id']!r}; check the workspace and mission ID")
+        self._verify_manifest(latest)
+        return latest, path
+
     def _verify_manifest(self, latest: dict) -> None:
         """The manifest is immutable from open to close EXCEPT for
         authority.amendments, which is append-only. Verifying only the
@@ -1849,7 +1930,8 @@ class Mission:
                      add_receipt_id: str | None = None,
                      receipt_ids: list[str] | None = None,
                      manifest: dict | None = None,
-                     unresolved_verdicts: list[str] | None = None) -> dict:
+                     unresolved_verdicts: list[str] | None = None,
+                     parent_sha256: str | None = None) -> dict:
         notes = list(latest["state"]["notes"])
         if note is not None:
             notes.append(note)
@@ -1869,7 +1951,8 @@ class Mission:
             "mission_id": latest["mission_id"],
             "revision": latest["revision"] + 1,
             "status": status,
-            "prev_checkpoint_sha256": sha256_file(latest_path),
+            "prev_checkpoint_sha256": (sha256_file(latest_path) if parent_sha256 is None
+                                       else parent_sha256),
             "manifest": manifest if manifest is not None else latest["manifest"],
             "state": state,
             "receipt_ids": receipt_ids,
@@ -1924,8 +2007,40 @@ class Mission:
                 "authority is not a gate. Record the artifact outside "
                 "missions/.")
 
+    def _require_contributor(self, latest: dict) -> None:
+        """Keep the only eligible acceptor independent before any work lands."""
+        manifest = latest["manifest"]
+        if (manifest["acceptance"]["required_tier"] == "operator-accepted"
+                and self.actor.casefold() == manifest["authority"]["operator_ref"].casefold()):
+            raise CustodyError(
+                "operator-accepted reserves the named operator for independent "
+                "acceptance. Assign the work to an authorized contributor.")
+
+    def _prepare_effect(self, request_id: str, create_only: bool,
+                        reviewed_checkpoint) -> tuple[dict, Path, str]:
+        latest, path, parent = self._load_for_review(reviewed_checkpoint)
+        if not isinstance(self.actor, str) or not self.actor:
+            raise CustodyError("a receipt requires a nonempty actor")
+        if not isinstance(request_id, str) or not request_id:
+            raise CustodyError("a receipt requires a nonempty request_id")
+        if not isinstance(create_only, bool):
+            raise CustodyError("create_only must be a boolean")
+        self._require_contributor(latest)
+        directory = self.store.receipts_dir
+        if directory.exists() and not directory.is_dir():
+            raise CustodyError("cannot record a receipt, expected a receipts directory")
+        # Even a caller with no earlier review must not apply this preparation
+        # to a different checkpoint by the time it reaches the file.
+        return latest, path, parent or self._review_digest(latest, path)
+
+    def _require_vacancy(self, relpath: str) -> None:
+        """Check before any acknowledgment. Exclusive creation decides at the write."""
+        if not self._artifact_absent(relpath.replace("\\", "/")):
+            raise CustodyError(f"cannot create {relpath!r}: destination already exists")
+
     def _write_effect(self, latest: dict, artifact_relpath: str, content: str,
-                       request_id: str) -> dict:
+                       request_id: str, *, create_only: bool = False,
+                       review: tuple[Path, str] | None = None) -> dict:
         # Idempotency is checked BEFORE the workspace mutates: previously the
         # target file was rewritten and only then did write_receipt refuse the
         # duplicate, leaving an unreceipted mutation behind.
@@ -1962,7 +2077,9 @@ class Mission:
         # check while `write_bytes` truncates the RECORD itself.
         _refuse_store_aliased_target(self.workspace, target,
                                      artifact_relpath)
-        before_sha = sha256_file(target) if target.exists() else None
+        if create_only:
+            self._require_vacancy(artifact_relpath)
+        before_sha = sha256_file(target) if not create_only and target.exists() else None
         data = content.encode("utf-8")
         # THE DIRECTORY IS PART OF THE EFFECT. Every precondition above
         # already runs before this mkdir -- that ordering is the
@@ -1988,9 +2105,19 @@ class Mission:
         # made, and re-deriving it afterwards cannot tell our directory from one
         # a concurrent writer created in between.
         created_parents = _absent_ancestors(target.parent)
+        if review is not None and self._review_digest(latest, review[0]) != review[1]:
+            raise CustodyError("checkpoint changed before the effect, review the mission again")
         try:
             target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_bytes(data)
+            if create_only:
+                try:
+                    with target.open("xb") as output:
+                        output.write(data)
+                except FileExistsError:
+                    raise CustodyError(
+                        f"cannot create {artifact_relpath!r}: destination already exists") from None
+            else:
+                target.write_bytes(data)
             receipt = {
                 "record": "receipt@1",
                 "mission_id": latest["mission_id"],
@@ -2005,6 +2132,23 @@ class Mission:
         except BaseException:
             _unwind_absent_ancestors(created_parents)
             raise
+        return receipt
+
+    def _commit_effect(self, latest: dict, path: Path, parent: str,
+                       artifact: str, content: str, request_id: str, *,
+                       create_only: bool, status: str, unresolved: list[str] | None,
+                       note: str) -> dict:
+        """The file, receipt and checkpoint are separate writes. Preserve partial effects."""
+        with self.store.artifact_writer():
+            try:
+                receipt = self._write_effect(latest, artifact, content, request_id,
+                                             create_only=create_only, review=(path, parent))
+                self._write_next(latest, path, status=status, add_receipt_id=request_id,
+                                 unresolved_verdicts=unresolved, note=note, parent_sha256=parent)
+            except StoreError as exc:
+                raise StoreError(
+                    f"{exc}. The file may already have changed. Inspect {artifact!r}, "
+                    f"receipt {request_id!r} and the checkpoint before retrying.") from exc
         return receipt
 
     def _own_mission_id(self) -> str | None:
@@ -2181,7 +2325,7 @@ class Mission:
     def _effect_path_index(self) -> dict[str, str]:
         """Every chain-bound request id -> the path its admitting revision
         recorded. See `_effect_indexes` for how it is built."""
-        return self._effect_indexes()[0]
+        return self._effect_indexes().paths
 
     def _effect_kind_index(self) -> dict[str, str]:
         """Every chain-bound request id -> HOW it was minted ('effect' or
@@ -2198,10 +2342,10 @@ class Mission:
 
         Same keys as the path index, necessarily: both come from the same
         note, so an id has a kind exactly when it has a path."""
-        return self._effect_indexes()[1]
+        return self._effect_indexes().kinds
 
-    def _effect_indexes(self) -> tuple[dict[str, str], dict[str, str]]:
-        """(path index, kind index), built together in ONE pass over the chain.
+    def _effect_indexes(self) -> _Effects:
+        """Index the admitted writes and sibling acknowledgments in one pass.
 
         Built together rather than in two passes because they are two readings
         of the SAME note: separating them would double the chain reads and
@@ -2240,6 +2384,9 @@ class Mission:
         kinds: dict[str, str] = {}
         known_ids: set[str] = set()
         prev_notes: list[str] = []
+        writers: dict[str, str] = {}
+        sibling_acks: dict[str, str] = {}
+        prev_unresolved: list[str] = []
         for cp_path in paths:
             record = json.loads(cp_path.read_text(encoding="utf-8"))
             ids = record["receipt_ids"]
@@ -2248,10 +2395,15 @@ class Mission:
             # makes comparing those cumulative prefixes cubic; request IDs
             # are never reusable, so one mission-wide set is the exact rule.
             fresh = [rid for rid in ids if rid not in known_ids]
+            fresh_notes = notes[len(prev_notes):]
+            unresolved = record["state"]["unresolved_verdicts"]
             if fresh:
-                fresh_notes = notes[len(prev_notes):]
+                # The admitting checkpoint retains the writer even after
+                # a receipt was superseded, lost or deliberately retired.
+                writers.update(dict.fromkeys(fresh, record["written_by"].casefold()))
                 path = _first_effect_note(fresh_notes)
                 if path is not None:
+                    sibling_acks.pop(_artifact_key(path), None)
                     # Both readings come from `_first_effect_note`, the one
                     # place the rule is written, so the index cannot
                     # paraphrase what the per-id method answers.
@@ -2261,9 +2413,20 @@ class Mission:
                         if kind is not None:
                             kinds.setdefault(rid, kind)
                 known_ids.update(fresh)
+            elif len(fresh_notes) == 1 and fresh_notes[0].startswith("sibling-touched: "):
+                # Bind the complete note to the one marker this revision
+                # discharged. Paths and IDs may contain the delimiters.
+                removed = set(prev_unresolved) - set(unresolved)
+                if len(removed) == 1:
+                    marker = removed.pop()
+                    if marker.startswith("DRIFT-SIBLING:"):
+                        key = _artifact_key(marker.split(":", 1)[1])
+                        sibling_acks[key] = fresh_notes[0]
             prev_notes = notes
-        self._effect_index_cache = (fingerprint, (index, kinds))
-        return index, kinds
+            prev_unresolved = unresolved
+        effects = _Effects(index, kinds, writers, sibling_acks)
+        self._effect_index_cache = (fingerprint, effects)
+        return effects
 
     def _all_receipt_ids_ever(self) -> list[str]:
         """Every request id ever admitted to receipt_ids, in the order the
@@ -2326,33 +2489,107 @@ class Mission:
                 retired.add(value)
         return retired
 
-    def _find_verdict_record(self, verdict: str, reason: str) -> dict | None:
-        verdicts_dir = self.store.mission_dir / "verdicts"
-        if not verdicts_dir.is_dir():
-            return None
-        matches = []
-        for p in verdicts_dir.glob(f"*-{verdict}.json"):
-            rec = json.loads(p.read_text(encoding="utf-8"))
-            if rec.get("reason") == reason:
-                matches.append(rec)
-        if not matches:
-            return None
-        matches.sort(key=lambda r: r["revision"])
-        return matches[-1]
+    def _originating_fail(self, latest: dict, marker: str) -> dict:
+        """Find the transition that added this still outstanding duty.
 
-    def _store_verdict(self, revision: int, verdict: str, record: dict) -> None:
-        path = self.store.mission_dir / "verdicts" / f"{revision}-{verdict}.json"
-        atomic_write_json(path, record)
+        A reason can recur. A file named for a later attempt may exist even
+        though its checkpoint never landed. Start from the chain.
+        """
+        origin = latest
+        reason = marker[len("FAIL:"):]
+        try:
+            for path in reversed(self.store.checkpoint_paths()[:latest["revision"] - 1]):
+                prior = json.loads(path.read_text(encoding="utf-8"))
+                if marker in prior["state"]["unresolved_verdicts"]:
+                    origin = prior
+                    continue
+                revision = origin["revision"]
+                file = self.store.mission_dir / "verdicts" / f"{revision}-FAIL.json"
+                record = json.loads(file.read_text(encoding="utf-8"))
+                if (prior["status"] == "verifying" and origin["status"] == "reopened"
+                        and origin["state"]["notes"] == prior["state"]["notes"] + ["FAIL: " + reason]
+                        and not validate_record(record)
+                        and record["record"] == "acceptance-verdict@1"
+                        and record["verdict"] == "FAIL" and record["reason"] == reason
+                        and record["mission_id"] == origin["mission_id"] == latest["mission_id"]
+                        and record["revision"] == revision
+                        and record["acceptor_id"] == origin["written_by"]
+                        and record["worker_id"] == origin["manifest"]["steward_ref"]
+                        and record["operator_ref"] == origin["manifest"]["authority"]["operator_ref"]
+                        and record["receipt_refs"] == origin["receipt_ids"] == prior["receipt_ids"]):
+                    return record
+                break
+        except (OSError, ValueError) as exc:
+            raise CustodyError(f"cannot read originating FAIL verdict: {exc}") from exc
+        raise CustodyError("cannot match the originating FAIL verdict to its checkpoint")
+
+    def _commit_verdict(self, latest: dict, path: Path, record: dict, *,
+                        parent_sha256: str | None, status: str,
+                        unresolved: list[str] | None = None) -> None:
+        """Only the checkpoint commits a verdict. Reserve the record first.
+
+        Two acceptors can both pass their checks on the same predecessor.
+        Never replace a record, even when both judgments are identical.
+        StoreError from write_checkpoint means publication was refused.
+        An interruption or ambiguous I/O failure can leave a record behind.
+        Preserve it for inspection in that case.
+        """
+        kind = record["verdict"]
+        target = (self.store.mission_dir / "verdicts"
+                  / f"{record['revision']}-{kind}.json")
+        try:
+            digest = atomic_write_json(target, record, exclusive=True)
+        except StoreError as exc:
+            if target.exists():
+                raise StoreError(
+                    f"{target.name} already exists. Check for a concurrent or interrupted "
+                    "review. Preserve the file and inspect the corresponding checkpoint "
+                    "before deciding whether another review is needed.") from exc
+            raise
+        try:
+            self._write_next(latest, path, status=status, unresolved_verdicts=unresolved,
+                             note=f"{kind}: {record['reason']}", parent_sha256=parent_sha256)
+        except StoreError as exc:
+            try:
+                if sha256_file(target) == digest:
+                    target.unlink()
+                else:
+                    raise StoreError(f"verdict file changed, inspect {target.name}") from exc
+            except OSError as problem:
+                raise StoreError(
+                    f"verdict refused, inspect {target.name}: {problem}") from exc
+            raise
 
     # -- mutating lifecycle operations ---------------------------------------
 
-    def approve(self) -> int:
-        latest, path = self.store.load_latest()
-        self._verify_manifest(latest)
+    def _review_digest(self, checkpoint: dict, path: Path) -> str:
+        try:
+            raw = path.read_bytes()
+            if (self.store.checkpoint_paths()[-1:] != [path]
+                    or json.loads(raw.decode("utf-8")) != checkpoint):
+                raise AcceptanceRefused("checkpoint changed during review, recheck the mission")
+        except (OSError, ValueError) as exc:
+            raise AcceptanceRefused(f"cannot check reviewed checkpoint: {exc}") from exc
+        return sha256_bytes(raw)
+
+    def _load_for_review(self, reviewed_checkpoint) -> tuple[dict, Path, str | None]:
+        latest, path = self._load_for_action()
+        if reviewed_checkpoint is _UNSET:
+            return latest, path, None
+        parent = self._review_digest(latest, path)
+        if not isinstance(reviewed_checkpoint, str) or reviewed_checkpoint != parent:
+            raise AcceptanceRefused(
+                "reviewed checkpoint does not match the current mission. "
+                "Check the workspace, authority and outcome again before deciding.")
+        return latest, path, parent
+
+    def approve(self, *, reviewed_checkpoint=_UNSET) -> int:
+        latest, path, parent = self._load_for_review(reviewed_checkpoint)
         if latest["status"] != "draft":
             raise IllegalTransition(
                 f"cannot approve: status is {latest['status']!r}, expected 'draft'")
-        new = self._write_next(latest, path, status="active", note="approved")
+        new = self._write_next(latest, path, status="active", note="approved",
+                               parent_sha256=parent)
         return new["revision"]
 
     def _acknowledged_unreadable(self, latest: dict) -> set[str]:
@@ -2510,9 +2747,10 @@ class Mission:
 
     def record_effect(self, artifact_relpath: str, content: str,
                        request_id: str, *,
-                       acknowledge_unreadable: tuple | list = ()) -> dict:
-        latest, path = self.store.load_latest()
-        self._verify_manifest(latest)
+                       acknowledge_unreadable: tuple | list = (),
+                       create_only: bool = False, reviewed_checkpoint=_UNSET) -> dict:
+        """Use create_only for new files. A checkpoint check does not lock the workspace."""
+        latest, path, parent = self._prepare_effect(request_id, create_only, reviewed_checkpoint)
         if latest["status"] not in _EFFECT_STATES:
             raise IllegalTransition(f"cannot record_effect: status is {latest['status']!r}")
         # A fresh effect on an artifact awaiting re-coverage discharges that
@@ -2621,6 +2859,8 @@ class Mission:
             self._refuse_store_target(preflight_target, artifact_relpath)
             _refuse_store_aliased_target(self.workspace, preflight_target,
                                          artifact_relpath)
+            if create_only:
+                self._require_vacancy(artifact_relpath)
         # Only now -- with the union verdict in hand -- does anything touch
         # the chain. The fresh-quarantine checkpoints used to land BEFORE
         # evaluation, so a blocked effect mutated the chain while its
@@ -2632,17 +2872,21 @@ class Mission:
         # append above is deliberate and outside the chain -- the refusal
         # is audit, and the message says so rather than claiming silence.
         for name in fresh_acks:
-            self._write_next(latest, path, status=latest["status"],
-                              note=f"unreadable-acknowledged: {name}")
+            written = self._write_next(latest, path, status=latest["status"],
+                                       note=f"unreadable-acknowledged: {name}",
+                                       parent_sha256=parent)
             latest, path = self.store.load_latest()
-        receipt = self._write_effect(latest, artifact_relpath, content, request_id)
+            # Only our own acknowledgment extends this operation. An
+            # intervening cancel, amendment or note requires a fresh start.
+            parent = self._review_digest(written, path)
         if recover is not None:
             remaining = [m for m in unresolved if m != recover]
             if status == "reopened" and not remaining:
                 status = self._resumption_status()
-        self._write_next(latest, path, status=status, add_receipt_id=request_id,
-                          unresolved_verdicts=remaining,
-                          note=f"effect: {artifact_relpath}")
+        receipt = self._commit_effect(
+            latest, path, parent, artifact_relpath, content, request_id,
+            create_only=create_only, status=status, unresolved=remaining,
+            note=f"effect: {artifact_relpath}")
         self._append_sibling_touches(entries, artifact_relpath, request_id,
                                      receipt["after_sha256"])
         return receipt
@@ -2665,8 +2909,7 @@ class Mission:
         runtime boundary's job. What it does guarantee is that the grant is
         durable, timestamped, hash-chained, and append-only: once recorded,
         an amendment can never be rewritten or quietly dropped."""
-        latest, path = self.store.load_latest()
-        self._verify_manifest(latest)
+        latest, path = self._load_for_action()
         if latest["status"] not in _OPEN_STATES:
             raise IllegalTransition(
                 f"cannot amend_authority: status is {latest['status']!r}")
@@ -2716,8 +2959,7 @@ class Mission:
 
         Zero schema change (OD-3): a note and an amendment, both already in
         checkpoint@1."""
-        latest, path = self.store.load_latest()
-        self._verify_manifest(latest)
+        latest, path = self._load_for_action()
         if latest["status"] not in _OPEN_STATES:
             raise IllegalTransition(
                 f"cannot authorize_sibling: status is {latest['status']!r}")
@@ -2765,8 +3007,7 @@ class Mission:
         return out
 
     def note(self, text: str) -> int:
-        latest, path = self.store.load_latest()
-        self._verify_manifest(latest)
+        latest, path = self._load_for_action()
         if latest["status"] not in _OPEN_STATES:
             raise IllegalTransition(f"cannot note: status is {latest['status']!r}")
         # A note is the mission's append-only narrative, and a checkpoint is
@@ -2779,8 +3020,7 @@ class Mission:
         return new["revision"]
 
     def set_frontier(self, text: str) -> int:
-        latest, path = self.store.load_latest()
-        self._verify_manifest(latest)
+        latest, path = self._load_for_action()
         if latest["status"] not in _OPEN_STATES:
             raise IllegalTransition(f"cannot set_frontier: status is {latest['status']!r}")
         # A frontier is not a note, so it forges no note -- but it is displayed
@@ -2857,7 +3097,9 @@ class Mission:
         # break across the gap where the retired one honestly sat. That fires
         # on the ordinary sanctioned recovery flow, which would train stewards
         # to ignore the signal on day one.
-        effect_paths, effect_kinds = self._effect_indexes()
+        effects = self._effect_indexes()
+        effect_paths, effect_kinds = effects.paths, effects.kinds
+        retired = {r["request_id"] for r in _artifact_retirements(self.status())}
         by_path: dict[str, list[str]] = {}
         for request_id in self._all_receipt_ids_ever():
             receipt = self._load_receipt(
@@ -2897,8 +3139,11 @@ class Mission:
                 # here survived the round that removed every other one: a
                 # mission with many real breaks paid a full chain walk per
                 # break. Same note, same rule, one pass.
-                reconciled = effect_kinds.get(
-                    nxt["request_id"]) == "reconciled"
+                # An acknowledged deletion explains a later creation from
+                # absence. Existing bytes at that write still need an answer.
+                reconciled = (effect_kinds.get(next_id) == "reconciled"
+                              or (prior_id in retired
+                                  and nxt["before_sha256"] is None))
                 breaks.append({
                     "artifact_path": nxt["artifact_path"],
                     "prior_request_id": prior["request_id"],
@@ -2912,7 +3157,7 @@ class Mission:
         return breaks
 
     def _scan_sibling_receipts(self, rel: str, current_sha: str) -> list[dict]:
-        """receipt@1 records in OTHER mission stores whose artifact_path
+        """Current receipt@1 records in other mission stores whose artifact_path
         names this artifact and whose after_sha256 equals the CURRENT
         content hash -- the es#173 section 4(a) detection scan. Every field
         it needs already exists on receipt@1; nothing is minted at effect
@@ -2942,48 +3187,31 @@ class Mission:
             if _store_identity(mission_dir) == own_identity:
                 continue
             store = MissionStore(mission_dir)
+            # Attribute the bytes to a *current* write of this exact path.
+            # Scanning every historical hash let an old acknowledgment
+            # authorize a rollback, or hide a new writer of identical bytes.
             try:
-                receipts = store.load_receipts()
-            except Exception as exc:  # noqa: BLE001
+                latest, _ = store.load_latest()
+                if latest["mission_id"] != mission_dir.name:
+                    continue
+                sibling = Mission(store, self.workspace, self.actor)
+                sibling._verify_manifest(latest)
+                effects = sibling._effect_indexes()
+                rid = _current_receipts(latest, effects.paths).get(_artifact_key(rel))
+                if rid is None or rid in _active_retirements(latest, effects.paths):
+                    continue
+                if _find_marker(latest["state"]["unresolved_verdicts"], "RECOVER:", rel):
+                    continue
+                record = sibling._load_receipt(rid, effect_paths=effects.paths)
+                if (record is not None and record["after_sha256"] == current_sha
+                        and record["actor"].casefold() == effects.writers[rid]):
+                    found.append({"mission": mission_dir.name, "receipt_id": rid,
+                                  "record": record})
+            except (OSError, ValueError, RuntimeError, StoreError, CustodyError) as exc:
                 print(_display_safe(
                     "custody: sibling receipt scan skipped "
                     f"{mission_dir.name} ({type(exc).__name__}: {exc})"),
                     file=sys.stderr)
-                continue
-            # CHAIN ADMISSION. `load_receipts` is a bare `receipts/*.json`
-            # glob, so this scan used to accept evidence the sibling's own
-            # chain never admitted: (a) `_write_effect` mints the receipt
-            # BEFORE `record_effect` appends the admitting checkpoint, so a
-            # crash in that window leaves a valid orphan; (b) anyone with
-            # write access to an approved sibling's store could PLANT a
-            # receipt carrying the tampered hash and turn plain drift into
-            # the ack-only DRIFT-SIBLING lane. The chain is hash-sealed, the
-            # receipts directory is not -- so the chain decides.
-            try:
-                sib_latest, _ = store.load_latest()
-            except Exception as exc:  # noqa: BLE001
-                print(_display_safe(
-                    "custody: sibling receipt scan skipped "
-                    f"{mission_dir.name} (chain unreadable: "
-                    f"{type(exc).__name__}: {exc})"), file=sys.stderr)
-                continue
-            admitted = set(sib_latest.get("receipt_ids") or ())
-            minted_paths = [
-                note[len(prefix):]
-                for note in sib_latest["state"]["notes"]
-                for prefix in ("effect: ", "reconciled: ")
-                if note.startswith(prefix)]
-            for record in receipts:
-                if not isinstance(record, dict) or validate_record(record):
-                    continue  # only well-formed receipt@1 counts
-                if record.get("request_id") not in admitted:
-                    continue  # orphan or planted: the chain never admitted it
-                if not any(_same_artifact(p, rel) for p in minted_paths):
-                    continue  # the chain records no write of THIS path
-                if _same_artifact(str(record.get("artifact_path")), rel)                         and record.get("after_sha256") == current_sha:
-                    found.append({"mission": mission_dir.name,
-                                  "receipt_id": record.get("request_id"),
-                                  "record": record})
         return found
 
     def _classify_sibling_drift(
@@ -2999,11 +3227,8 @@ class Mission:
         (2) the sibling operator-approved BY THE CHAIN TEST
             (_approved_by_chain) -- never latest-status, so a
             never-approved mission wedged in `reopened` launders nothing;
-        (3) an explicit cross-mission authorization amendment in THIS
-            mission's own chain, naming the sibling mission id as a
-            whole token (_amendment_names_mission -- never a raw
-            substring) and the path or a pattern covering it
-            (_amendment_names).
+        (3) a structured authorization in this mission for that sibling
+            and the path or a pattern covering it. Prose is only a hint.
 
         Any leg missing -> (None, evidence): plain drift at today's
         severity with the sibling receipt reported as evidence. The
@@ -3068,8 +3293,7 @@ class Mission:
         The three discriminator legs are RE-VERIFIED here, at the moment
         the downgrade is consummated: a marker raised by an earlier resume
         must not discharge against a store that has since changed."""
-        latest, path = self.store.load_latest()
-        self._verify_manifest(latest)
+        latest, path = self._load_for_action()
         if latest["status"] != "reopened":
             raise IllegalTransition(
                 f"cannot acknowledge_sibling: status is "
@@ -3081,8 +3305,7 @@ class Mission:
             raise CustodyError(
                 f"no DRIFT-SIBLING marker for {artifact_relpath!r}")
         rel = marker[len("DRIFT-SIBLING:"):]
-        target = self.workspace / rel
-        current_sha = sha256_file(target) if target.exists() else None
+        current_sha = self._artifact_digest(rel)
         hit = None
         if current_sha is not None:
             hit, _evidence = self._classify_sibling_drift(
@@ -3104,7 +3327,7 @@ class Mission:
         # `acknowledge_receipt_loss` carries the same guard for the same
         # reason. Refusing costs a re-run of `resume`; not refusing spends
         # the one exit a DRIFT-SIBLING marker has.
-        if (sha256_file(target) if target.exists() else None) != current_sha:
+        if self._artifact_digest(rel) != current_sha:
             raise CustodyError(
                 f"{rel!r} changed while this acknowledgement was being "
                 "prepared -- nothing was written and the DRIFT-SIBLING "
@@ -3114,15 +3337,12 @@ class Mission:
         status = "reopened" if remaining else self._resumption_status()
         new = self._write_next(
             latest, path, status=status, unresolved_verdicts=remaining,
-            note=(f"sibling-touched: {rel} by {hit['mission']} receipt "
-                  f"{hit['receipt_id']}"))
+            note=_sibling_note(rel, hit))
         return new["revision"]
 
-    def resume(self) -> list[str]:
-        latest, path = self.store.load_latest()
-        self._verify_manifest(latest)
-        if latest["status"] in ("completed", "cancelled"):
-            raise IllegalTransition(f"cannot resume: status is {latest['status']!r}")
+    def _receipt_inventory(self, latest: dict, effect_paths: dict[str, str]) -> tuple[
+            dict[str, tuple[str, dict | None, str | None]], list[str], list[tuple[str, str]]]:
+        """Share current-receipt selection between resume and acceptance."""
         # One artifact, one current receipt: receipt_ids is append-ordered, so
         # the LAST id covering a path supersedes the earlier ones. Attribution
         # must not depend on the receipt being loadable, or a lost newest
@@ -3133,7 +3353,6 @@ class Mission:
         current_by_key: dict[str, tuple[str, dict | None, str | None]] = {}
         missing: list[str] = []
         unplaceable_opaque: list[tuple[str, str]] = []
-        effect_paths = self._effect_path_index()
         for request_id in latest["receipt_ids"]:
             receipt, _refusal, opaque = self._load_receipt_checked(
                 request_id, effect_paths=effect_paths
@@ -3176,10 +3395,96 @@ class Mission:
             # str.casefold() would map two genuinely distinct files onto one
             # key here, and the loser would vanish from the drift check
             # entirely (see _ascii_case_fold).
-            key = _normalize_relpath(rel)
-            if os.name == "nt":
-                key = _ascii_case_fold(key)
-            current_by_key[key] = (request_id, receipt, kind)
+            current_by_key[_artifact_key(rel)] = (request_id, receipt, kind)
+        return current_by_key, missing, unplaceable_opaque
+
+    def _artifact_digest(self, rel: str) -> str | None:
+        try:
+            target = self._resolve_artifact_path(rel)
+            if not stat.S_ISREG(target.stat().st_mode):
+                raise CustodyError(f"expected a regular file at {rel!r}")
+            return sha256_file(target)
+        except FileNotFoundError:
+            return None
+        except (OSError, RuntimeError, ValueError) as exc:
+            raise CustodyError(f"cannot check artifact {rel!r}: {exc}") from exc
+
+    def resume(self) -> list[str]:
+        latest, path = self._load_for_action()
+        plan = self._plan_resume(latest)
+        if plan.note is not None:
+            self._write_next(latest, path, status=plan.status,
+                             unresolved_verdicts=plan.unresolved, note=plan.note)
+        # Only a committed transition can report a completed discharge.
+        return plan.findings + plan.discharged
+
+    def uncommitted_receipts(self, latest: dict) -> list[str] | None:
+        """JSON names outside the current and retired IDs. None means unknown.
+
+        A receipt can land without its checkpoint, even when every covered
+        artifact agrees. Report the name without trusting any of its contents.
+        """
+        folder = self.store.receipts_dir
+        try:
+            try:
+                folder.lstat()
+            except FileNotFoundError:
+                return []
+            ids = set(latest["receipt_ids"]) | self._retired_receipt_ids(latest)
+            known = {self.store.receipt_path(rid).name for rid in ids}
+            return sorted(p.name for p in folder.iterdir()
+                          if os.path.normcase(p.name).endswith(".json")
+                          and os.path.normcase(p.name) not in known)
+        except (OSError, ValueError):
+            return None
+
+    def check_resume(self) -> dict:
+        """Inspect the same receipts without advancing, reopening or clearing a duty.
+
+        This is a point-in-time check of covered paths. An active mission
+        may still have unrecorded work or external effects to check.
+        """
+        artifacts: list[dict] = []
+        try:
+            latest, path = self._load_for_action()
+            raw = path.read_bytes()
+            if json.loads(raw.decode("utf-8")) != latest:
+                raise CustodyError("checkpoint changed before inspection")
+            plan = self._plan_resume(latest, artifacts=artifacts)
+            extra = self.uncommitted_receipts(latest)
+            if (self.store.checkpoint_paths()[-1:] != [path]
+                    or path.read_bytes() != raw):
+                raise CustodyError("checkpoint changed during inspection; check again")
+        except (OSError, ValueError) as exc:
+            raise CustodyError(f"could not inspect current mission: {exc}") from exc
+        pending = plan.note is not None
+        unresolved = latest["state"]["unresolved_verdicts"]
+        result = resume_check_result(artifacts, pending, unresolved, extra)
+        return {
+            "record": "resume-check@1", "read_only": True,
+            "mission_id": latest["mission_id"], "revision": latest["revision"],
+            "checkpoint_sha256": sha256_bytes(raw), "status": latest["status"],
+            "artifacts": artifacts, "unresolved_verdicts": unresolved,
+            "uncommitted_receipts": extra,
+            "checkpoint_pending": pending, "result": result,
+        }
+
+    def _plan_resume(self, latest: dict, *,
+                     artifacts: list[dict] | None = None) -> _ResumePlan:
+        """Calculate the transition once. Only resume() can commit it."""
+        if latest["status"] in ("completed", "cancelled"):
+            raise IllegalTransition(f"cannot resume: status is {latest['status']!r}")
+        effects = self._effect_indexes()
+        effect_paths = effects.paths
+        retired = _active_retirements(latest, effect_paths)
+        current_by_key, missing, unplaceable_opaque = self._receipt_inventory(
+            latest, effect_paths)
+        if artifacts is not None:
+            # Preserve an unplaceable receipt even when other paths match.
+            for rid in missing:
+                artifacts.append({"path": None, "receipt": rid, "state": "receipt-missing-or-invalid"})
+            for rid, kind in unplaceable_opaque:
+                artifacts.append({"path": None, "receipt": rid, "state": "receipt-" + kind.lower()})
         # ONLY THE AUTHORITATIVE RECEIPT FOR AN ARTIFACT GETS A MARKER. Marking
         # every skewed id in receipt_ids meant a SUPERSEDED historical receipt
         # -- one the chain has already replaced with a readable successor --
@@ -3191,16 +3496,27 @@ class Mission:
         # census, which reports every id in receipt_ids; `resume` speaks only
         # about what currently governs an artifact.
         opaque_ids = [(rid, k) for rid, _r, k in current_by_key.values()
-                      if k] + unplaceable_opaque
+                      if k and rid not in retired] + unplaceable_opaque
         mismatched: list[str] = []
         current_sha_by_rel: dict[str, str] = {}
         # Per-key dispositions this run established, kept so a stale
         # DRIFT-SIBLING marker (below) can say truthfully what became of
         # its path: verified clean, receipt lost, or receipt opaque.
         verified_keys: set[str] = set()
+        verified_absences: set[str] = set()
         missing_by_key: dict[str, str] = {}
         opaque_by_key: dict[str, tuple[str, str]] = {}
         for key, (request_id, receipt, kind) in current_by_key.items():
+            # Historical receipts remain available for audit. The latest
+            # write's retirement replaces its content expectation with
+            # absence. A new effect has a new id and resumes hash checking.
+            if request_id in retired:
+                rel = retired[request_id]
+                if self._artifact_absent(rel):
+                    verified_absences.add(key)
+                else:
+                    mismatched.append(rel)
+                continue
             if kind:
                 # Unverifiable, and honestly so: without the receipt's hash
                 # this reader cannot say the artifact drifted OR that it is
@@ -3218,8 +3534,7 @@ class Mission:
                 missing_by_key[key] = request_id
                 continue
             rel = receipt["artifact_path"]
-            target = self.workspace / rel
-            actual = sha256_file(target) if target.exists() else None
+            actual = self._artifact_digest(rel)
             if actual != receipt["after_sha256"]:
                 mismatched.append(rel)
                 if actual is not None:
@@ -3237,6 +3552,7 @@ class Mission:
         # the severity downgrade, never the information.
         sibling_class: dict[str, dict] = {}
         sibling_evidence: list[str] = []
+        still_acknowledged: set[str] = set()
         for rel in mismatched:
             current_sha = current_sha_by_rel.get(rel)
             if current_sha is None:
@@ -3244,9 +3560,39 @@ class Mission:
             hit, evidence = self._classify_sibling_drift(
                 latest, rel, current_sha)
             if hit is not None:
-                sibling_class[rel] = hit
+                # Keep a settled handoff settled only while the current
+                # receipt, grant and bytes still support this exact note.
+                key = _artifact_key(rel)
+                if (effects.sibling_acks.get(key) == _sibling_note(rel, hit)
+                        and self._artifact_digest(rel) == current_sha):
+                    still_acknowledged.add(rel)
+                else:
+                    sibling_class[rel] = hit
             else:
                 sibling_evidence.extend(evidence)
+        mismatched = [rel for rel in mismatched if rel not in still_acknowledged]
+        if artifacts is not None:
+            # Reuse the observations above. Never reopen a file to describe
+            # a comparison or substitute an older, readable receipt.
+            for key, (rid, receipt, kind) in current_by_key.items():
+                rel = receipt["artifact_path"] if receipt is not None else effect_paths[rid]
+                if key in verified_absences:
+                    state = "retired-absent"
+                elif rid in retired:
+                    state = "retired-present"
+                elif kind:
+                    state = "receipt-" + kind.lower()
+                elif receipt is None:
+                    state = "receipt-missing-or-invalid"
+                elif key in verified_keys:
+                    state = "matched"
+                elif rel in still_acknowledged:
+                    state = "acknowledged-sibling"
+                elif rel in sibling_class:
+                    state = "sibling-change"
+                else:
+                    state = "mismatch"
+                artifacts.append({"path": rel, "receipt": rid, "state": state})
         findings = ([f"DRIFT-SIBLING:{rel}" if rel in sibling_class else rel
                      for rel in mismatched]
                     + [f"RECEIPT-MISSING:{rid}" for rid in missing]
@@ -3289,8 +3635,15 @@ class Mission:
         stale_sibling = [m for m in latest["state"]["unresolved_verdicts"]
                          if m.startswith("DRIFT-SIBLING:")
                          and m not in live_sibling]
-        if not findings and not stale_skew and not stale_sibling:
-            return []
+        # A transient reappearance needs no new write or retirement once
+        # the same retirement still governs and absence is verified again.
+        # Leave ordinary content drift and unrelated obligations untouched.
+        restored_absence = [m for m in latest["state"]["unresolved_verdicts"]
+                            if m.startswith("RECONCILIATION:")
+                            and _artifact_key(m.split(":", 1)[1]) in verified_absences]
+        if not findings and not stale_skew and not stale_sibling and not restored_absence:
+            return _ResumePlan([], [], latest["status"],
+                               latest["state"]["unresolved_verdicts"], None)
 
         def _marker_key(rel: str) -> str:
             key = _normalize_relpath(rel)
@@ -3346,7 +3699,8 @@ class Mission:
                     f"transient sibling crossing discharged: {rel} -- "
                     f"{verdict}; was attributed to {attribution}")
         unresolved = [m for m in latest["state"]["unresolved_verdicts"]
-                      if m not in stale_skew and m not in stale_sibling]
+                      if m not in stale_skew and m not in stale_sibling
+                      and m not in restored_absence]
         for rel in mismatched:
             marker = (f"DRIFT-SIBLING:{rel}" if rel in sibling_class
                       else f"RECONCILIATION:{rel}")
@@ -3386,16 +3740,14 @@ class Mission:
                     + ", ".join(m.split(":", 1)[1] for m in stale_skew))
             cleared.extend(stale_sibling_notes)
             note = "; ".join(cleared)
-        self._write_next(latest, path, status=status,
-                          unresolved_verdicts=unresolved, note=note)
-        # The discharge markers ride the RETURN, not unresolved_verdicts:
-        # callers (and the CLI) must see the event, but nothing is left to
-        # reconcile and the status has already transitioned.
-        return findings + discharged
+        if restored_absence:
+            paths = [m.split(":", 1)[1] for m in restored_absence]
+            note = (note + "; " if note else "") + "retired path absent again: " + json.dumps(paths)
+        return _ResumePlan(findings, discharged, status, unresolved, note)
 
-    def reconcile(self, artifact_relpath: str, content: str, request_id: str) -> dict:
-        latest, path = self.store.load_latest()
-        self._verify_manifest(latest)
+    def reconcile(self, artifact_relpath: str, content: str, request_id: str,
+                  *, create_only: bool = False, reviewed_checkpoint=_UNSET) -> dict:
+        latest, path, parent = self._prepare_effect(request_id, create_only, reviewed_checkpoint)
         if latest["status"] != "reopened":
             raise IllegalTransition(
                 f"cannot reconcile: status is {latest['status']!r}, expected 'reopened'")
@@ -3413,15 +3765,115 @@ class Mission:
             raise CustodyError(
                 f"request_id {request_id!r} has a pending receipt-loss marker; "
                 "acknowledge the loss and reconcile under a fresh id")
-        receipt = self._write_effect(latest, artifact_relpath, content, request_id)
         remaining = [m for m in unresolved if m != marker]
         next_status = (self._resumption_status() if not remaining
                        else "reopened")
-        add_id = request_id if request_id not in latest["receipt_ids"] else None
-        self._write_next(latest, path, status=next_status, add_receipt_id=add_id,
-                          unresolved_verdicts=remaining,
-                          note=f"reconciled: {artifact_relpath}")
-        return receipt
+        return self._commit_effect(
+            latest, path, parent, artifact_relpath, content, request_id,
+            create_only=create_only, status=next_status, unresolved=remaining,
+            note=f"reconciled: {artifact_relpath}")
+
+    def _artifact_absent(self, rel: str) -> bool:
+        """An inaccessible path or dangling link is not proof of absence."""
+        try:
+            self._resolve_artifact_path(rel)
+            (self.workspace / rel).lstat()
+        except FileNotFoundError:
+            return True
+        except (OSError, RuntimeError, ValueError) as exc:
+            raise CustodyError(
+                f"cannot establish absence of {rel!r}: {exc}") from exc
+        return False
+
+    def retire_artifact(self, artifact_relpath: str, request_id: str,
+                        reason: str) -> int:
+        """Record an intentional removal without deleting or restoring bytes."""
+        latest, path = self._load_for_action()
+        self._require_contributor(latest)
+        if latest["status"] != "reopened":
+            raise IllegalTransition("retire-artifact requires reopened status; run resume")
+        _require_substantive_text(reason, "retirement reason",
+                                  "why the artifact is no longer required")
+        _refuse_reserved_note(reason)
+        if not isinstance(artifact_relpath, str) or not artifact_relpath:
+            raise CustodyError(f"invalid artifact path: {artifact_relpath!r}")
+        unresolved = latest["state"]["unresolved_verdicts"]
+        marker = _find_marker(unresolved, "RECONCILIATION:", artifact_relpath)
+        if marker is None:
+            raise CustodyError(f"no reconciliation marker for {artifact_relpath!r}")
+
+        # Bind to the chain, including unreadable newer receipts. Looking
+        # only at the supplied receipt would allow a stale id to discharge
+        # the obligation of a later, possibly lost, write.
+        paths = self._effect_path_index()
+        current = _current_receipts(latest, paths).get(_artifact_key(artifact_relpath))
+        if current is None or current != request_id:
+            raise CustodyError(f"{request_id!r} is not the latest receipt for "
+                               f"{artifact_relpath!r}; expected {current!r}")
+        if any(f"RECEIPT-{kind}:{request_id}" in unresolved
+               for kind in ("MISSING", "NEWER-EPOCH", "UNREADABLE")):
+            raise CustodyError("resolve the receipt finding before retiring its artifact")
+        rel = paths[current]
+        row = {"artifact_path": rel, "request_id": request_id, "reason": reason,
+               "revision": latest["revision"] + 1, "actor": self.actor}
+        remaining = [m for m in unresolved if m != marker]
+        status = "reopened" if remaining else self._resumption_status()
+        if self._load_receipt(request_id, effect_paths=paths) is None:
+            raise CustodyError(f"cannot verify receipt {request_id!r}; run resume")
+        if not self._artifact_absent(rel):
+            raise CustodyError(f"cannot retire {rel!r}: path still exists")
+        new = self._write_next(latest, path, status=status,
+                               unresolved_verdicts=remaining,
+                               note=_ARTIFACT_RETIRED + json.dumps(row, sort_keys=True))
+        return new["revision"]
+
+    def _check_pass(self, latest: dict) -> None:
+        """Inspect covered paths immediately before sealing, without resuming."""
+        effects = self._effect_indexes()
+        actor = self.actor.casefold()
+        if actor in effects.writers.values() or any(
+                r["actor"].casefold() == actor for r in _artifact_retirements(latest)):
+            required = latest["manifest"]["acceptance"]["required_tier"]
+            remedy = ("The required operator has already contributed. Report the "
+                      "conflict and seek a separate authorized review of the work."
+                      if required == "operator-accepted" else
+                      "Use an independent acceptor who meets the required tier.")
+            raise AcceptanceRefused(
+                f"self-certification refused: a contributor cannot pass this mission. {remedy}")
+        retired = _active_retirements(latest, effects.paths)
+        current, lost, opaque = self._receipt_inventory(latest, effects.paths)
+        if lost or opaque:
+            raise AcceptanceRefused(
+                f"cannot place receipts {lost + [rid for rid, _ in opaque]!r}; run resume")
+        for key, (rid, receipt, kind) in current.items():
+            if rid in retired:
+                rel = retired[rid]
+                if self._artifact_absent(rel):
+                    continue
+                raise AcceptanceRefused(
+                    f"retired artifact {rel!r} is present again; run resume and reconcile")
+            if receipt is None:
+                raise AcceptanceRefused(
+                    f"cannot verify current receipt {rid!r} ({kind or 'missing or invalid'}); "
+                    "run resume")
+            rel = receipt["artifact_path"]
+            try:
+                actual = self._artifact_digest(rel)
+            except CustodyError as exc:
+                raise AcceptanceRefused(f"{exc}; restore access and run resume") from exc
+            if actual == receipt["after_sha256"]:
+                continue
+            if actual is not None and key in effects.sibling_acks:
+                hit, _ = self._classify_sibling_drift(latest, rel, actual)
+                if hit and effects.sibling_acks[key] == _sibling_note(rel, hit):
+                    if hit["record"]["actor"].casefold() == actor:
+                        raise AcceptanceRefused(
+                            f"self-certification refused for sibling write {rel!r}")
+                    if self._artifact_digest(rel) == actual:
+                        continue
+            raise AcceptanceRefused(
+                f"{rel!r} no longer matches current receipt {rid!r}; run resume "
+                "and resolve the finding before acceptance")
 
     def acknowledge_receipt_loss(self, request_id: str) -> int:
         """The only exit for a RECEIPT-MISSING marker. It never writes an
@@ -3434,8 +3886,7 @@ class Mission:
         coverage while the mission read clean (merge-gate round 3). Anything
         unproven retires the id with the loss recorded permanently; ongoing
         coverage then requires a FRESH effect, minted as a new event."""
-        latest, path = self.store.load_latest()
-        self._verify_manifest(latest)
+        latest, path = self._load_for_action()
         if latest["status"] != "reopened":
             raise IllegalTransition(
                 f"cannot acknowledge_receipt_loss: status is "
@@ -3541,8 +3992,7 @@ class Mission:
         return new["revision"]
 
     def begin_verification(self) -> int:
-        latest, path = self.store.load_latest()
-        self._verify_manifest(latest)
+        latest, path = self._load_for_action()
         if latest["status"] != "active":
             raise IllegalTransition(
                 f"cannot begin_verification: status is {latest['status']!r}, expected 'active'")
@@ -3802,9 +4252,9 @@ class Mission:
 
     def record_verdict(self, verdict: str, acceptor_id: str, assurance_tier: str,
                         reason: str,
-                        scope_ack: list[str] | None = None) -> int:
-        latest, path = self.store.load_latest()
-        self._verify_manifest(latest)
+                        scope_ack: list[str] | None = None, *, reviewed_checkpoint=_UNSET) -> int:
+        """Pass the SHA-256 captured during inspection to require that exact predecessor."""
+        latest, path, parent = self._load_for_review(reviewed_checkpoint)
         if verdict not in VERDICTS:
             raise CustodyError(f"unknown verdict {verdict!r}")
         # THE SHARP ONE (es#228). A PASS SEALS the mission `completed`, and
@@ -4048,9 +4498,12 @@ class Mission:
                                  for p, k in acknowledged)
                 scope_note = (f"scope-ack by {acceptor_id}: "
                               f"{', '.join(covered)}")
+                # Check before recording the acknowledgment, and again
+                # after it in case the artifact changed during the write.
+                self._check_pass(latest)
                 acked = self._write_next(latest, path,
                                           status=latest["status"],
-                                          note=scope_note)
+                                          note=scope_note, parent_sha256=parent)
                 latest, path = self.store.load_latest()
                 # A write is a window. This one was inserted ahead of a
                 # `_write_next(status="completed")` that predates it and
@@ -4077,12 +4530,10 @@ class Mission:
                 # acceptor recorded against the old manifest. Unchanged drift
                 # does not make an authority change benign, so the reloaded
                 # manifest must BE the manifest that was evaluated. A benign
-                # concurrent `note` still passes (notes live in state, not
-                # the manifest) -- that row stays pinned, so tightening this
-                # to exact-checkpoint identity still has to argue with a red
-                # suite.
+                # concurrent note still passes unless the reviewer explicitly
+                # required an exact predecessor.
                 #
-                # BEFORE _store_verdict: refusing after it would strand an
+                # BEFORE reserving a verdict: refusing after it could strand an
                 # orphan verdicts/<rev>-PASS.json describing a PASS the chain
                 # never recorded.
                 if latest["status"] != "verifying":
@@ -4103,36 +4554,51 @@ class Mission:
                         "re-read the mission, evaluate the amended "
                         "authority, and record the verdict against its "
                         "current state")
+                if parent is not None:
+                    # Our own acknowledgment is the only permitted extra step.
+                    try:
+                        parent = self._review_digest(acked, path)
+                    except AcceptanceRefused as exc:
+                        raise AcceptanceRefused(
+                            f"{exc}. The scope acknowledgment at revision "
+                            f"{acked['revision']} stands.") from exc
                 new_revision = latest["revision"] + 1
                 verdict_record["revision"] = new_revision
-            self._store_verdict(new_revision, verdict, verdict_record)
-            self._write_next(latest, path, status="completed", note=f"PASS: {reason}")
+            self._check_pass(latest)
+            self._commit_verdict(latest, path, verdict_record, status="completed",
+                                 parent_sha256=parent)
         elif verdict == "FAIL":
-            self._store_verdict(new_revision, verdict, verdict_record)
             unresolved = list(latest["state"]["unresolved_verdicts"]) + [f"FAIL:{reason}"]
-            self._write_next(latest, path, status="reopened", unresolved_verdicts=unresolved,
-                              note=f"FAIL: {reason}")
+            self._commit_verdict(latest, path, verdict_record, status="reopened",
+                                 unresolved=unresolved, parent_sha256=parent)
         else:  # INCONCLUSIVE
-            self._store_verdict(new_revision, verdict, verdict_record)
-            self._write_next(latest, path, status=latest["status"],
-                              note=f"INCONCLUSIVE: {reason}")
+            self._commit_verdict(latest, path, verdict_record, status=latest["status"],
+                                 parent_sha256=parent)
         return new_revision
 
     def clear_fail(self, reason_fragment: str, receipt_request_id: str) -> int:
-        latest, path = self.store.load_latest()
-        self._verify_manifest(latest)
+        latest, path = self._load_for_action()
         if latest["status"] != "reopened":
             raise IllegalTransition(
                 f"cannot clear_fail: status is {latest['status']!r}, expected 'reopened'")
         unresolved = latest["state"]["unresolved_verdicts"]
-        matches = [m for m in unresolved if m.startswith("FAIL:") and reason_fragment in m]
+        _require_substantive_text(reason_fragment, "reason fragment",
+                                  "which failed review the remedy addresses")
+        matches = [m for m in unresolved
+                   if m.startswith("FAIL:") and reason_fragment in m[len("FAIL:"):]]
         if not matches:
             raise CustodyError(f"no FAIL marker matching {reason_fragment!r}")
+        if len(matches) != 1:
+            raise CustodyError("multiple failed reviews match, use a more specific reason")
         marker = matches[0]
-        reason = marker[len("FAIL:"):]
-        verdict_rec = self._find_verdict_record("FAIL", reason)
-        if verdict_rec is None:
-            raise CustodyError("originating FAIL verdict record not found")
+        verdict_rec = self._originating_fail(latest, marker)
+        # Timestamps have second precision. Require an actual admission
+        # after this FAIL even when both writes share a clock tick.
+        if (receipt_request_id not in latest["receipt_ids"]
+                or receipt_request_id in verdict_rec["receipt_refs"]):
+            raise CustodyError(
+                f"receipt {receipt_request_id!r} was not recorded after this FAIL. "
+                "Use a committed receipt for the remedy.")
         receipt = self._load_receipt(receipt_request_id)
         if receipt is None:
             raise CustodyError(f"no receipt found for request_id {receipt_request_id!r}")
@@ -4149,8 +4615,7 @@ class Mission:
     def cancel(self, reason: str) -> int:
         _require_substantive_text(
             reason, "cancel reason", "why the mission was abandoned")
-        latest, path = self.store.load_latest()
-        self._verify_manifest(latest)
+        latest, path = self._load_for_action()
         if latest["status"] not in ("draft", "active", "reopened", "verifying"):
             raise IllegalTransition(f"cannot cancel: status is {latest['status']!r}")
         _refuse_reserved_note(reason)
@@ -4161,6 +4626,11 @@ class Mission:
         latest, _ = self.store.load_latest()
         self._verify_manifest(latest)
         return latest
+
+    def review_status(self) -> dict:
+        """Keep the full checkpoint and its file digest together for a later decision."""
+        latest, path = self._load_for_action()
+        return {"checkpoint": latest, "checkpoint_sha256": self._review_digest(latest, path)}
 
     def verify_chain(self) -> dict:
         """READ-ONLY checkpoint-chain integrity audit (es#138).
@@ -4174,14 +4644,23 @@ class Mission:
         cannot move the mission by calling this.
         """
         paths = self.store.checkpoint_paths()
+        if not paths:
+            raise CustodyError("no checkpoint chain to verify")
         breaks: list[dict] = []
         prev_sha: str | None = None
         revision: int | None = None
-        for path in paths:
+        mission_id = self.store.mission_dir.name
+        for position, path in enumerate(paths, start=1):
             try:
-                record = json.loads(path.read_text(encoding="utf-8"))
-            except (OSError, json.JSONDecodeError) as exc:
+                raw = path.read_bytes()
+                record = json.loads(raw.decode("utf-8"))
+            except (OSError, ValueError) as exc:
                 breaks.append({"checkpoint": path.name, "error": f"unreadable/invalid JSON: {exc}"})
+                break
+            if (not isinstance(record, dict) or record.get("mission_id") != mission_id
+                    or type(record.get("revision")) is not int
+                    or record["revision"] != position or path.name != f"r{position:08d}.json"):
+                breaks.append({"checkpoint": path.name, "error": "mission or revision mismatch"})
                 break
             observed_prev = record.get("prev_checkpoint_sha256", "")
             if observed_prev != prev_sha:
@@ -4190,11 +4669,16 @@ class Mission:
                     "expected_prev": prev_sha,
                     "observed_prev": observed_prev,
                 })
-            prev_sha = sha256_file(path)
-            revision = record.get("revision", revision)
+            # Bind the result to the very bytes whose fields were read.
+            prev_sha = sha256_bytes(raw)
+            revision = record["revision"]
+        if paths != self.store.checkpoint_paths():
+            raise CustodyError("checkpoint list changed during inspection; check again")
         return {
             "record": "chain-audit@1",
             "read_only": True,
+            "mission_id": mission_id,
+            "latest_checkpoint_sha256": prev_sha if not breaks else None,
             "checkpoints": len(paths),
             "chain_ok": not breaks,
             "breaks": breaks,

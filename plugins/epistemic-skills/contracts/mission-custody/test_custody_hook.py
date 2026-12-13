@@ -1137,10 +1137,13 @@ def test_cursor_cli_documented_command_names_a_runnable_interpreter() -> None:
     which does not exist on stock Debian/Ubuntu/Fedora -- the same class as
     the P1 this PR set out to fix (a documented command that cannot run)."""
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
-    # only the INVOCATIONS, not the prose that discusses them
-    spans = [span for span in re.findall(r"`([^`]+)`", readme)
+    # Only single-line inline commands. Pairing backticks across lines
+    # let an earlier fenced example hide both install commands.
+    spans = [span for span in re.findall(r"(?<!`)`([^`\n]+)`(?!`)", readme)
              if "render_cursor_cli_hooks.py" in span]
-    check("cursor-cli-readme-documents-the-renderer", bool(spans))
+    check("cursor-cli-readme-documents-the-renderer",
+          {span.split(" --output ")[-1] for span in spans} ==
+          {".cursor/hooks.json", "~/.cursor/hooks.json"})
     check("cursor-cli-readme-invocations-are-not-bare-python",
           bool(spans) and all(not span.startswith("python ")
                               for span in spans))

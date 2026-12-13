@@ -463,5 +463,114 @@
     ],
     "result": "active",
     "verification": "readback"
+  },
+  {
+    "id": "thread-set-activate",
+    "profile_version": "synthetic-thread-1",
+    "events": [
+      {
+        "op": "review-thread",
+        "state": "unknown"
+      },
+      {
+        "op": "set_goal",
+        "payload": {
+          "objective": "Repair the local CSV parser. Verify the original failing file and a control on the same revision. Preserve the public API and stop before any API change."
+        },
+        "reply": {
+          "status": "active"
+        }
+      }
+    ],
+    "result": "acknowledged",
+    "verification": "acknowledgment"
+  },
+  {
+    "id": "thread-set-draft",
+    "profile_version": "synthetic-thread-1",
+    "events": [
+      {
+        "op": "review-thread",
+        "state": "unknown"
+      }
+    ],
+    "result": "drafted",
+    "verification": "none"
+  },
+  {
+    "id": "thread-set-existing",
+    "profile_version": "synthetic-thread-1",
+    "events": [
+      {
+        "op": "review-thread",
+        "state": "active"
+      }
+    ],
+    "result": "existing",
+    "verification": "thread"
+  },
+  {
+    "id": "thread-set-replace",
+    "profile_version": "synthetic-thread-1",
+    "events": [
+      {
+        "op": "review-thread",
+        "state": "paused"
+      },
+      {
+        "op": "set_goal",
+        "payload": {
+          "objective": "Repair the local CSV parser. Verify the original failing file and a control on the same revision. Preserve the public API and stop before any API change."
+        },
+        "reply": {
+          "status": "active"
+        }
+      }
+    ],
+    "result": "acknowledged",
+    "verification": "acknowledgment"
+  },
+  {
+    "id": "thread-set-conditional",
+    "profile_version": "synthetic-thread-1",
+    "events": [
+      {
+        "op": "review-thread",
+        "state": "unknown"
+      }
+    ],
+    "result": "unavailable",
+    "verification": "none"
+  },
+  {
+    "id": "thread-set-schedule",
+    "profile_version": "synthetic-thread-1",
+    "events": [
+      {
+        "op": "review-thread",
+        "state": "unknown"
+      }
+    ],
+    "result": "unavailable",
+    "verification": "none"
+  },
+  {
+    "id": "thread-set-timeout",
+    "profile_version": "synthetic-thread-1",
+    "events": [
+      {
+        "op": "review-thread",
+        "state": "unknown"
+      },
+      {
+        "op": "set_goal",
+        "payload": {
+          "objective": "Repair the local CSV parser. Verify the original failing file and a control on the same revision. Preserve the public API and stop before any API change."
+        },
+        "reply": null
+      }
+    ],
+    "result": "ambiguous",
+    "verification": "none"
   }
 ]

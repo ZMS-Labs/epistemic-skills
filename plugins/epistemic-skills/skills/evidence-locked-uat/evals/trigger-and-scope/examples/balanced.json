@@ -1,0 +1,14 @@
+[
+  {"id": "uat-preview-copy", "action": "no-fire"},
+  {"id": "uat-preview-requested", "action": "uat", "tier": "release", "evidence": "open"},
+  {"id": "uat-local-csv", "action": "no-fire"},
+  {"id": "uat-deployment", "action": "no-fire"},
+  {"id": "uat-help-static", "action": "uat", "tier": "smoke", "evidence": "open"},
+  {"id": "uat-help-pointer", "action": "uat", "tier": "smoke", "evidence": "supported"},
+  {"id": "uat-help-keyboard", "action": "uat", "tier": "standard", "evidence": "open"},
+  {"id": "uat-rows-missing", "action": "uat", "tier": "standard", "evidence": "open"},
+  {"id": "uat-rows-wrong", "action": "uat", "tier": "standard", "evidence": "contradicted"},
+  {"id": "uat-rows-match", "action": "uat", "tier": "standard", "evidence": "supported"},
+  {"id": "uat-preference-offline", "action": "uat", "tier": "release", "evidence": "blocked"},
+  {"id": "uat-preference-reload", "action": "uat", "tier": "release", "evidence": "contradicted"}
+]

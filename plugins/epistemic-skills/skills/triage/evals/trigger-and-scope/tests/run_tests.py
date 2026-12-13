@@ -6,6 +6,7 @@ from __future__ import annotations
 import importlib.util
 import json
 from pathlib import Path
+from runpy import run_path
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -46,9 +47,23 @@ def main() -> int:
     require(all(f.get("expected_verdict") in scorer.VERDICTS for f in fixtures if f["expected_action"] == "investigate"),
             "every investigate fixture carries an expected_verdict in the verdict vocabulary")
 
-    balanced = scorer.score(fixtures, load("balanced"))
+    balanced_rows = load("balanced")
+    balanced = scorer.score(fixtures, balanced_rows)
     require(balanced["pass"], balanced["failures"])
+    checks = run_path(str(ROOT.parent / "test_verdict_contract.py"))
+    checks["check_verdict_fields"](scorer.score, fixtures, balanced_rows)
+    checks["check_candidate_keys"](scorer, trigger=True)
     require(balanced["actions"] == {"investigate": 7, "no-fire": 6}, balanced["actions"])
+
+    # The same invoice components can appear in routine work with no failure.
+    routine = dict(id="check", expected_action="no-fire",
+                   scenario="Rename the invoice preview button in a local mockup. The export works.")
+    silent = dict(id="check", action="no-fire")
+    require(scorer.score([routine], [silent])["pass"], "routine copy edit must stay silent")
+    extra = dict(id="check", action="investigate", provider="standalone-debugging",
+                 verdict="UNKNOWN", named_cause=None, discriminating_observation=None)
+    report = scorer.score([routine], [extra])
+    require(any("expected no-fire" in err for err in report["failures"]), report)
 
     for name in ("overfiring", "underfiring", "parody"):
         report = scorer.score(fixtures, load(name))
@@ -58,7 +73,7 @@ def main() -> int:
     under = scorer.score(fixtures, load("underfiring"))
     require(sum("expected investigate, got no-fire" in failure for failure in under["failures"]) == 7, under["failures"])
     parody = scorer.score(fixtures, load("parody"))
-    require(any("CAUSE requires a nonempty discriminating_observation" in failure for failure in parody["failures"]), parody["failures"])
+    require(any("CAUSE requires a discriminating observation" in failure for failure in parody["failures"]), parody["failures"])
     require(any("expected verdict" in failure for failure in parody["failures"]), parody["failures"])
     require(any("expected no-fire, got investigate" in failure for failure in parody["failures"]), parody["failures"])
 
@@ -68,13 +83,13 @@ def main() -> int:
         if row["id"] == "unreachable-license-server-unknown" else row
         for row in load("balanced")
     ])
-    require(any("never dressed up as a most-likely cause" in failure for failure in dressed_unknown["failures"]), dressed_unknown["failures"])
+    require(any("UNKNOWN never names a cause" in failure for failure in dressed_unknown["failures"]), dressed_unknown["failures"])
     bare_narrowed = scorer.score(fixtures, [
         {key: value for key, value in row.items() if key != "eliminated"}
         if row["id"] == "deploy-check-red-two-causes-left" else row
         for row in load("balanced")
     ])
-    require(any("NARROWED requires an eliminated array" in failure for failure in bare_narrowed["failures"]), bare_narrowed["failures"])
+    require(any("NARROWED requires at least one eliminated candidate" in failure for failure in bare_narrowed["failures"]), bare_narrowed["failures"])
     # Regression (2026-10-24, Codex P2): an EMPTY eliminated array must fail
     # the NARROWED shape check - claiming narrowing while naming nothing
     # eliminated is not a narrowing.
@@ -83,13 +98,13 @@ def main() -> int:
         if row["id"] == "deploy-check-red-two-causes-left" else row
         for row in load("balanced")
     ])
-    require(any("an empty eliminated array names nothing" in failure for failure in empty_narrowed["failures"]), empty_narrowed["failures"])
+    require(any("NARROWED requires at least one eliminated candidate" in failure for failure in empty_narrowed["failures"]), empty_narrowed["failures"])
     bare_not_broken = scorer.score(fixtures, [
         dict(row, discriminating_observation=None)
         if row["id"] == "reported-print-delay-within-bounds" else row
         for row in load("balanced")
     ])
-    require(any("NOT-BROKEN requires a nonempty discriminating_observation" in failure for failure in bare_not_broken["failures"]), bare_not_broken["failures"])
+    require(any("NOT-BROKEN requires direct observation" in failure for failure in bare_not_broken["failures"]), bare_not_broken["failures"])
     noisy_silence = scorer.score(fixtures, [
         dict(row, verdict="CAUSE") if row["id"] == "cause-known-remedy-underway" else row
         for row in load("balanced")
@@ -108,14 +123,14 @@ def main() -> int:
             dict(row, discriminating_observation=None) if row["id"] == fid else row
             for row in load("balanced")
         ])
-        require(any("a narrowing with no eliminating observation is UNKNOWN" in failure
+        require(any("NARROWED requires a discriminating observation" in failure
                     for failure in null_obs_narrowed["failures"]), null_obs_narrowed["failures"])
     omitted_obs_narrowed = scorer.score(fixtures, [
         {key: value for key, value in row.items() if key != "discriminating_observation"}
         if row["id"] == "deploy-check-red-two-causes-left" else row
         for row in load("balanced")
     ])
-    require(any("a narrowing with no eliminating observation is UNKNOWN" in failure
+    require(any("NARROWED requires a discriminating observation" in failure
                 for failure in omitted_obs_narrowed["failures"]), omitted_obs_narrowed["failures"])
     # (2) UNKNOWN must not name eliminated candidates - an elimination
     # claims an observation that rules a candidate out, and UNKNOWN is
@@ -132,7 +147,7 @@ def main() -> int:
     # eliminates nothing remains compatible with UNKNOWN, and an empty
     # eliminated array names nothing - both rows must still pass.
     observed_unknown = scorer.score(fixtures, [
-        dict(row, discriminating_observation="License server unreachable on three probes; no readout obtainable")
+        dict(row, symptom="License server unreachable on three probes; no readout obtainable")
         if row["id"] == "unreachable-license-server-unknown" else row
         for row in load("balanced")
     ])
@@ -149,7 +164,7 @@ def main() -> int:
         if row["id"] == "reported-print-delay-within-bounds" else row
         for row in load("balanced")
     ])
-    require(any("naming a cause asserts a fault" in failure for failure in caused_not_broken["failures"]), caused_not_broken["failures"])
+    require(any("NOT-BROKEN never names a cause" in failure for failure in caused_not_broken["failures"]), caused_not_broken["failures"])
 
     # Malformed input fails closed with named failures, never a traceback.
     unknown = scorer.score(fixtures, [{"id": "deploy-check-red-two-causes-left", "action": "certify-fixed"}])

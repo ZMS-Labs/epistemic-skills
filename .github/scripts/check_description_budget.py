@@ -1,22 +1,13 @@
 #!/usr/bin/env python3
 """Fail-closed aggregate ceiling on packaged skill description bytes.
 
-Drift disease this prevents: **per-item discipline with no aggregate check.**
+Track what the package asks a host to display. A host can list a complete
+inventory but render only prefixes of the descriptions available to the model.
+A clipped cue can lose a trigger, boundary or warning. A direct request can
+still identify a method by name. The effect on selection needs its own test.
 
-A skill's ``description`` is the only text that governs whether it fires. The
-harness caps the *total* UTF-8 description bytes it will carry across everything
-installed, and when that cap is exceeded it silently drops descriptions. A skill
-whose description is dropped cannot fire on description match at all -- **it is
-functionally uninstalled, and no error is emitted anywhere.** Nothing in the
-package fails, nothing in CI goes red, and the seat is simply gone.
-
-Adding a skill is therefore a *transfer*, not an addition: it displaces roughly
-its own byte-weight of some other skill's ability to fire, possibly in a different
-package entirely.
-
-This is not hypothetical. Measured on a live estate 2026-08-06 by reversible
-manipulation -- adding probes, then removing them, then removing unrelated
-commands -- with the count of blank descriptions as the observable::
+A historical observation on 2026-08-06 varied the number of installed entries
+and counted blank descriptions::
 
     108 skills          ->  1 description dropped
     111 (+3 probes)     ->  5 dropped
@@ -29,6 +20,10 @@ skills (``triage``, ``watch``) out of the firing set until unrelated commands
 were deleted elsewhere on the machine. Every individual description had been
 held inside sibling range; the *sum* was never checked. That is the exact defect
 class this package exists to catch, committed by the package itself.
+
+Other hosts can behave differently. On Codex CLI 0.172.0-alpha.2, the length
+of neighboring names as well as their descriptions affected the rendered text.
+See docs/audits/v8-skill-assessment.md for the local comparison.
 
 What this check can and cannot do
 ---------------------------------
@@ -57,7 +52,7 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parents[2]
 SKILLS_ROOT = REPO_ROOT / "plugins" / "epistemic-skills" / "skills"
 
-# The recorded budget: the sum of the 15 packaged skill description
+# The recorded budget: the sum of the packaged skill description
 # values, measured as the harness sees them -- YAML-resolved and then UTF-8
 # encoded, so a quoted scalar is charged for its content and not its
 # delimiters, while non-ASCII characters are charged for their real byte width.
@@ -85,7 +80,11 @@ SKILLS_ROOT = REPO_ROOT / "plugins" / "epistemic-skills" / "skills"
 # new skill; the v7.0.0 release left 1483 bytes of slack, and this change
 # spends 78 of it, so the ceiling tightens to the measured 7231 rather than
 # keeping refillable slack.
-CEILING_BYTES = 7231
+#
+# v8 candidate: two passes shortened the 7,231-byte catalog to 4,445
+# and then 2,657 bytes. Retain the independent negative cues and the
+# 17 direct entry points. Selection and benefit remain open questions.
+CEILING_BYTES = 2657
 
 FRONTMATTER = re.compile(r"\A---\r?\n(.*?)\r?\n---", re.S)
 # `description:` runs until the next top-level YAML key or end of frontmatter,
@@ -97,15 +96,13 @@ DESCRIPTION = re.compile(r"^description:\s*(.*?)(?=^[A-Za-z_][A-Za-z0-9_-]*:|\Z)
 def unquote_scalar(value: str) -> str:
     """Resolve a YAML-quoted scalar to the string the harness actually carries.
 
-    This matters, and is not pedantry. Five of the packaged descriptions are
-    quoted. Counting the raw frontmatter text charges them for their delimiters
+    Counting the raw frontmatter text charges quoted values for their delimiters
     and escapes, so the budget would not mean what it claims, and merely
     *unquoting* a description would look like freed headroom when nothing was
     actually freed.
 
-    Done in stdlib on purpose: every other check in this directory runs on a bare
-    interpreter, and a gate that needs a dependency installed is a gate that can
-    silently fail to run.
+    The budget tool uses the standard library. A separate CI test checks the
+    current descriptions against PyYAML and the packaging and capture readers.
     """
     if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
         inner = value[1:-1]

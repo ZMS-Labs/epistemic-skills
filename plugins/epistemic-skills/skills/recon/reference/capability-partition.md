@@ -143,9 +143,10 @@ working.
 Trigger 4 is the one everyone violates, usually by restating a hedged source
 claim as fact one document downstream. Watch for it in your own method text.
 
-**Before reporting a row `UNDECIDED` under trigger 4, check whether closing the
-gap is free.** Reading an unread file costs nothing and needs no authorisation.
-Reporting an unknown you could have resolved is not rigour.
+**Before reporting a row `UNDECIDED` under trigger 4, check whether a
+small authorized read would close the gap.** Use the available material
+within the task's scope. If access, cost or trial isolation rules prevent
+the check, retain the gap and name what would resolve it.
 
 ### Evidentiary floors
 

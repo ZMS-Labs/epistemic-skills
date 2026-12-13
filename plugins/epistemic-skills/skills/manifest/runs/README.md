@@ -1,11 +1,10 @@
-# Run ledger — intrinsic evidence emission
+# Optional run ledger
 
-`ledger.jsonl` is this skill's own append-only run record. Each line is one
-engagement: `fired` or `declined`, which discipline ran (if any), and whether the
-action changed.
+Follow [this skill's evidence instructions](../SKILL.md#evidence-emission).
+Only an authorized evaluation or task evidence contract calls for collecting
+these records. Keep live `ledger.jsonl` private. Each line records one engagement
+under the [skill-run schema](../../../contracts/skill-run-ledger.schema.json).
+The [example](ledger.example.jsonl) is synthetic. Ordinary use needs no entry.
 
-This is **not** `.ledger/entries.jsonl` (decision records), **not** a mission's
-`missions/<id>/` custody state (checkpoints/receipts belong to the mission, in
-the worked repo), and **not** an external calibration MCP call. The append is
-part of the skill's own procedure. Schema: `skill-run@1`, one JSON object per
-line.
+Keep mission checkpoints and receipts under `missions/<id>/` in the working
+repository. A run record cannot substitute for mission custody.

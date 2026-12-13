@@ -12,11 +12,12 @@ HERE = Path(__file__).resolve()
 SKILL_ROOT = HERE.parents[1]
 PACKAGE_ROOT = HERE.parents[3]
 REPO_ROOT = HERE.parents[5]
-EXPECTED_VERSION = "7.3.0"
+EXPECTED_VERSION = "8.0.0"
 
 # Prospective release target: this checks source alignment, not tag existence.
 # Remote reachability remains a post-publication gate under RELEASING.md.
-RELEASE_SOURCE = f"https://github.com/ZMS-Labs/epistemic-skills/tree/v{EXPECTED_VERSION}"
+# Kimi Code 2.10 treats /tree/<name> as a branch when checking updates.
+RELEASE_SOURCE = f"https://github.com/ZMS-Labs/epistemic-skills/releases/tag/v{EXPECTED_VERSION}"
 
 
 
@@ -148,6 +149,26 @@ def check_marketplace_enumeration(skill_names: set[str]) -> None:
             f"descriptions to check, reached {enumerating}")
 
 
+def check_response(skill: str, template: str, path: str, schema: str, fields: str,
+                   choices: str) -> None:
+    """Receivers get just the issued packet. Each template owns its complete reply format."""
+    require(f"](reference/{path}_TEMPLATE.md)" in skill and f"`{schema}`" in skill,
+            f"SKILL.md must direct senders to the {schema} template")
+    require("schema: outsource-" not in skill, "keep literal reply forms in the templates")
+    forms = re.findall(r"^```markdown\n(schema: [\s\S]*?)\n```$", template, re.MULTILINE)
+    require(len(forms) == 1 and template.count("schema: ") == 1,
+            f"expected one {schema} response in the packet")
+    lines = forms[0].splitlines()
+    require(lines[0] == "schema: " + schema and choices in lines,
+            f"wrong version or choices for {schema}")
+    names = ["schema", "work_id", "based_on_commit", *fields.split()]
+    require([line.partition(": ")[0] for line in lines] == names
+            and all(line.partition(": ")[2].strip() for line in lines),
+            f"missing, duplicate, empty or reordered {schema} fields")
+    require("40-character" in lines[2] and "NONE" in lines[2],
+            f"{schema} must name the packet revision or disclose its absence")
+
+
 def main() -> int:
     skill = read(SKILL_ROOT / "SKILL.md")
     require(skill.startswith("---\nname: outsource\n"), "invalid skill frontmatter/name")
@@ -196,6 +217,14 @@ def main() -> int:
     )
     require("| Mode | `delegate` |" in template,
             "delegate template does not declare its mode")
+    state_line = next(line for line in template.splitlines() if line.startswith("| State |"))
+    require(set(re.findall(r"`([A-Z]+)`", state_line)) ==
+            {"DRAFT", "READY", "PARTIAL", "BLOCKED", "QUESTION", "COMPLETE"},
+            "delegate header must preserve questions and distinguish verified closure")
+    check_response(skill, template, "HANDOFF", "outsource-relay@1",
+                   "status summary work_product evidence requirements decisions_and_assumptions "
+                   "blockers_or_questions recommended_next_action",
+                   "status: COMPLETE | PARTIAL | BLOCKED | QUESTION")
 
     transfer = read(SKILL_ROOT / "reference" / "TRANSFER_TEMPLATE.md")
     for heading in (
@@ -222,6 +251,19 @@ def main() -> int:
             "transfer template lacks the residual-NONE exit condition")
     require("schema: outsource-acceptance@1" in transfer,
             "transfer template does not define the acceptance envelope")
+    state_line = next(line for line in transfer.splitlines() if line.startswith("| State |"))
+    require(set(re.findall(r"`([A-Z]+)`", state_line)) ==
+            {"DRAFT", "READY", "GAPS", "WITHDRAWN", "ACCEPTED", "TRANSFERRED"},
+            "transfer header must distinguish withdrawal, acceptance and closure")
+    for document in (skill, transfer):
+        prose = " ".join(document.split())
+        require("Ownership passes at `ACCEPTED`" in prose,
+                "acceptance and divestiture must agree on when ownership passes")
+        require("`custody_accepted: yes`" in prose and "origin residual obligations: `NONE`" in prose,
+                "the receiver's explicit acceptance and the origin's final exit are separate")
+    check_response(skill, transfer, "TRANSFER", "outsource-acceptance@1",
+                   "custody_accepted understanding_readback authority_acknowledged open_loops "
+                   "first_action gaps_found", "custody_accepted: yes | no")
 
     # Canonical membership is generated from real skill bodies. Epistemic is the
     # usage entry; metacognate is a substantive method. Detailed entry prose is
@@ -422,8 +464,9 @@ def main() -> int:
 
     # Exact source-field assertion: no vacuous regex match can hide a stale tag.
     marketplace = json.loads(read(REPO_ROOT / ".kimi-plugin" / "marketplace.json"))
-    require(marketplace["plugins"][0]["source"] == RELEASE_SOURCE,
-            "Kimi source must match the proposed release target; existence is checked after publication")
+    [entry] = marketplace["plugins"]
+    require(entry["id"] == "epistemic-skills" and entry["source"] == RELEASE_SOURCE,
+            "Kimi's source must match the proposed release tag. Check existence after publication.")
 
     require(
         "outsource" in json.loads(read(REPO_ROOT / "plugin.json"))["description"].lower(),

@@ -1,0 +1,67 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "resume-check@1",
+  "title": "Read-only mission inspection",
+  "description": "The output of resume --check. Consistency applies only to the reported observations at inspection time. It grants no authority and proves no delivery.",
+  "type": "object",
+  "required": [
+    "record", "read_only", "mission_id", "revision", "checkpoint_sha256", "status",
+    "artifacts", "unresolved_verdicts", "checkpoint_pending", "result"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "record": {"const": "resume-check@1"},
+    "read_only": {"const": true},
+    "mission_id": {"type": "string", "pattern": "^[a-z0-9]", "not": {"pattern": "[^a-z0-9-]"}},
+    "revision": {"type": "integer", "minimum": 1},
+    "checkpoint_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$", "maxLength": 64},
+    "status": {"enum": ["draft", "active", "verifying", "reopened"]},
+    "checkpoint_pending": {"type": "boolean"},
+    "unresolved_verdicts": {"type": "array", "items": {"type": "string", "minLength": 1}},
+    "uncommitted_receipts": {
+      "description": "Unaccounted JSON names. Null means the directory could not be inspected. Omission identifies older reports that did not perform this check.",
+      "type": ["array", "null"],
+      "items": {"type": "string", "minLength": 1}
+    },
+    "artifacts": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["path", "receipt", "state"],
+        "additionalProperties": false,
+        "properties": {
+          "path": {"type": ["string", "null"], "minLength": 1},
+          "receipt": {"type": "string", "minLength": 1},
+          "state": {
+            "anyOf": [
+              {"$ref": "#/$defs/agrees"},
+              {"$ref": "#/$defs/unavailable"},
+              {"enum": ["mismatch", "retired-present", "sibling-change"]}
+            ]
+          }
+        },
+        "if": {"properties": {"path": {"type": "null"}}},
+        "then": {"properties": {"state": {"$ref": "#/$defs/unavailable"}}}
+      }
+    },
+    "result": {"enum": ["attention", "consistent", "uncovered"]}
+  },
+  "$defs": {
+    "agrees": {"enum": ["matched", "retired-absent", "acknowledged-sibling"]},
+    "unavailable": {"enum": ["receipt-missing-or-invalid", "receipt-unreadable", "receipt-newer-epoch"]}
+  },
+  "if": {
+    "properties": {
+      "checkpoint_pending": {"const": false},
+      "unresolved_verdicts": {"maxItems": 0},
+      "uncommitted_receipts": {"type": "array", "maxItems": 0},
+      "artifacts": {"items": {"properties": {"state": {"$ref": "#/$defs/agrees"}}}}
+    }
+  },
+  "then": {
+    "if": {"properties": {"artifacts": {"minItems": 1}}},
+    "then": {"properties": {"result": {"const": "consistent"}}},
+    "else": {"properties": {"result": {"const": "uncovered"}}}
+  },
+  "else": {"properties": {"result": {"const": "attention"}}}
+}

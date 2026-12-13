@@ -1,4 +1,4 @@
-> **Applies to:** epistemic-skills v7.3.0.
+> **Applies to:** epistemic-skills v8.0.0.
 
 # Pick the question, then the method
 
@@ -31,7 +31,7 @@ There are seventeen skills: the `epistemic` usage guide and sixteen methods. The
 | Method | The question it helps answer | What you get back |
 |---|---|---|
 | [Health](Skill-Health.md) | What state is the system in right now? | OK, WARN, CRITICAL, or UNKNOWN for each thing checked, with what was seen |
-| [Triage](Skill-Triage.md) | What caused this failure? | A verdict (cause found, narrowed, unknown, or not broken) with the observation that tells the explanations apart |
+| [Triage](Skill-Triage.md) | What caused this failure? | A verdict with what the evidence rules out and what remains unknown |
 | [Did It Land](Skill-Did-It-Land.md) | Did the change take effect where it is used? | LANDED, REVERTED, or UNVERIFIED, for the place and time that were checked |
 | [Watch](Skill-Watch.md) | Who will notice if a limit is crossed after this session ends? | A record of where the watch stands. It is marked PROVEN only after a running check has sent a safe test alert through the real path to the person who agreed to receive it |
 | [Evidence-Locked UAT](Skill-Evidence-Locked-UAT.md) | Does what the user sees and does meet criteria set before testing? (UAT is user acceptance testing.) | An acceptance result tied to what was observed, with what was left out |

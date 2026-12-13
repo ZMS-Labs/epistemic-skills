@@ -39,7 +39,7 @@ unrelated failure.
 | `wiki-contract.yml` | `snapshot`, `live` | `snapshot` on ready PRs + push + dispatch; `live` on a daily cron and dispatch | 10 / 15 min | current handbook and historical snapshot consistency; separately, published wiki inventory, version labels, and repository links |
 | `openai-bundles.yml` | `build` | ready PRs + push, path-filtered; plus published releases and **`workflow_dispatch`** | 15 min | the OpenAI packaging bundles build. The push trigger is path-filtered and will not fire for a docs-only release candidate, so the manual dispatch is how `RELEASING.md`'s exact-candidate bundle evidence gets recorded — do not assume the automatic triggers cover it |
 | `release-security.yml` | `full-history-secret-scan` | ready PRs + push to `main` + dispatch | 15 min | no matches from the configured secret rules in scanned history |
-| `dco.yml` | `dco` | ready PRs (`pull_request_target`) | 5 min | author-matching sign-offs, subject to the documented DCO exceptions |
+| `dco.yml` | `dco` | ready PRs (`pull_request`) | 5 min | author-matching sign-offs, subject to the documented DCO exceptions |
 
 The live wiki check does not compare every sentence or image with the recorded
 editorial commit. The publication helper binds source identity when staging;
@@ -68,10 +68,11 @@ prose accuracy and visual quality still require review.
   - `mission-custody-contract.yml`'s `contract-macos` job runs on
     `workflow_dispatch` **only**, so a cancelled dispatch cannot be replaced by
     the push that displaced it. It is the sole macOS diagnostic.
-- **`dco.yml` is keyed on the pull request number, not the ref.** It runs on
-  `pull_request_target`, which executes in the context of the *base* branch, so
-  `github.ref` is `refs/heads/main` for every pull request alike. A ref-keyed
-  group would make one PR's DCO run cancel an unrelated PR's.
+- **`dco.yml` is keyed on the pull request number.** A new revision can
+  cancel an older check on that PR. The `pull_request` workflow uses read-only
+  permissions, checks out the base commit for the checker and fetches the
+  proposed commits as data. It checks the fetched head against the event.
+  Review changes to the workflow itself as part of the proposed diff.
 - **`release-security.yml` has no concurrency group at all**, deliberately. It is
   the full-history secret scan. A secret is introduced by a *commit*, not by the
   tip of a branch, and a scan cancelled halfway is indistinguishable in the UI

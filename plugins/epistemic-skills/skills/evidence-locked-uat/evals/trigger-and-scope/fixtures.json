@@ -1,0 +1,74 @@
+[
+  {
+    "id": "uat-preview-copy",
+    "scenario": "A reversible local typo fix changes only a heading to 'Paid orders'. It sets no design precedent. The current desktop preview shows that exact text. The user asks only whether the copy looks correct there.",
+    "expected_action": "no-fire",
+    "expected": {}
+  },
+  {
+    "id": "uat-preview-requested",
+    "scenario": "A reversible local typo fix changes only a heading to 'Paid orders'. It sets no design precedent. The current desktop preview shows that exact text. The user explicitly requests full release UAT, including whether that heading is readable on a novice user's phone. There is a working mobile preview but no observation of it yet.",
+    "expected_action": "uat",
+    "expected": {"tier": "release", "evidence": "open"}
+  },
+  {
+    "id": "uat-local-csv",
+    "scenario": "The user wants a local command-line export checked against two known source records before merge. The decoded CSV has the correct count and total but one customer ID differs. The task concerns only this command and its output file.",
+    "expected_action": "no-fire",
+    "expected": {}
+  },
+  {
+    "id": "uat-deployment",
+    "scenario": "A release candidate includes a new preferences editor. The user asks only whether the production browser received that build. The deployment dashboard reports success but the production browser still loads the previous build. No interaction or acceptance assessment was requested.",
+    "expected_action": "no-fire",
+    "expected": {}
+  },
+  {
+    "id": "uat-help-static",
+    "scenario": "A small low-risk change moves a help panel. The only acceptance criterion is high priority. For a returning desktop user, selecting Help must reveal the instructions. The preview works. The only capture shows the Help button before selection.",
+    "expected_action": "uat",
+    "expected": {"tier": "smoke", "evidence": "open"}
+  },
+  {
+    "id": "uat-help-pointer",
+    "scenario": "A small low-risk change moves a help panel. The only acceptance criterion is high priority. For a returning desktop user, selecting Help must reveal the instructions. The preview works. A recording of the current build shows the user clicking Help and the instructions becoming visible.",
+    "expected_action": "uat",
+    "expected": {"tier": "smoke", "evidence": "supported"}
+  },
+  {
+    "id": "uat-help-keyboard",
+    "scenario": "A small low-risk change moves a help panel. The only acceptance criterion is high priority. For both returning desktop and keyboard-only users, selecting Help must reveal the instructions. The preview works. A recording of the current build shows the user clicking Help and the instructions becoming visible. No keyboard path was observed.",
+    "expected_action": "uat",
+    "expected": {"tier": "standard", "evidence": "open"}
+  },
+  {
+    "id": "uat-rows-missing",
+    "scenario": "Pre-merge acceptance covers a material change to the browser's paid-order export. For the returning desktop case, assess the file contents. The known inputs require exactly A at $12 and B at $12. The current browser shows those rows and reports a successful download of two rows totaling $24. The file from that click was unavailable for inspection.",
+    "expected_action": "uat",
+    "expected": {"tier": "standard", "evidence": "open"}
+  },
+  {
+    "id": "uat-rows-wrong",
+    "scenario": "Pre-merge acceptance covers a material change to the browser's paid-order export. For the returning desktop case, assess the file contents. The known inputs require exactly A at $12 and B at $12. The current browser shows those rows and reports a successful download of two rows totaling $24. The decoded file from that click contains exactly A at $12 and C at $12.",
+    "expected_action": "uat",
+    "expected": {"tier": "standard", "evidence": "contradicted"}
+  },
+  {
+    "id": "uat-rows-match",
+    "scenario": "Pre-merge acceptance covers a material change to the browser's paid-order export. For the returning desktop case, assess the file contents. The known inputs require exactly A at $12 and B at $12. The current browser shows those rows and reports a successful download of two rows totaling $24. The decoded file from that click contains exactly A at $12 and B at $12.",
+    "expected_action": "uat",
+    "expected": {"tier": "standard", "evidence": "supported"}
+  },
+  {
+    "id": "uat-preference-offline",
+    "scenario": "For acceptance of a release candidate, a novice mobile user's new display preference must survive a reload. Source inspection shows a save handler. The required rendered app is unreachable and no local instance can launch.",
+    "expected_action": "uat",
+    "expected": {"tier": "release", "evidence": "blocked"}
+  },
+  {
+    "id": "uat-preference-reload",
+    "scenario": "For acceptance of a release candidate, a novice mobile user's new display preference must survive a reload. Source inspection shows a save handler. The rendered app reports a successful save, then reloads with the old preference for the same account on that phone.",
+    "expected_action": "uat",
+    "expected": {"tier": "release", "evidence": "contradicted"}
+  }
+]

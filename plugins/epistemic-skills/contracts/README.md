@@ -44,6 +44,32 @@ silent, and a missing or failed collector cannot change the primary result.
 These records never include raw skill output. Like receipts, collection
 receipts prove envelope facts only and do not upgrade outcome truth.
 
+### Which events can this build emit?
+
+Use [the current map](epistemic-events/skill-event-map.json) and the
+[collection guide](../reference/epistemic-data-collection.md) before
+any authorized emission. In [the verifier](epistemic-events/verify_epistemic_event.py),
+`verify_event` checks the v1 envelope for replay. Some retained event
+names have no current producer. For a new event, `verify_current_event`
+also checks the producing skill's event kinds, collection mode and
+forecast resolution rule. Both the append function and CLI use that
+check. They reject an incompatible new event with `OFF_MAP` before
+writing. For example, UAT can emit a `uat-verdict`. A `formal-prediction`
+belongs to Resolve. Preserve the original bytes on replay.
+
+For a conditional producer, either event variant may fit. The caller
+still has to establish the actual eligibility condition and permission.
+Never fill in a missing prediction to make a record fit. File input
+rejects duplicate JSON fields at every depth. A pre-parsed dictionary
+cannot expose fields a prior parser discarded.
+
+An outcome with a valid shape can still name a missing event or conflict
+with a later observation. Verify the linkage, terminal outcome, evidence
+and independent review before counting it. An engagement log, event
+stream or list of resolved outcomes cannot reveal all eligible tasks.
+Count missed work and ordinary successes from a separately defined
+sample. The [examples](epistemic-events/examples/valid/) are synthetic.
+
 ## What a receipt never attests
 
 Every receipt carries a non-empty `never_attests` array. The standard entries:
@@ -169,8 +195,9 @@ The calibration envelope is the executable boundary between
 - explicit model, harness, time-window, and sampling-frame identity;
 - exact accounting: `observed + excluded + missing = planned`;
 - a closed lifecycle status and explicit supersession pointer; and
-- non-attestations separating envelope validity from behavioral merit,
-  statistical validity, release readiness, and declared independence.
+- non-attestations for behavioral merit, statistical validity and release
+  readiness. The additional independence disclaimer is optional. A
+  declaration alone never establishes independence.
 
 Validate an inbound record before interpreting its result:
 

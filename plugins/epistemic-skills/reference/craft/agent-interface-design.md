@@ -31,7 +31,7 @@ reception-checked, no contrasting citations or notices on anchors):
    under-specified (ToolFuzz 2025).
 2. **Structure does NOT buy semantic quality — same study.** Schema cut
    interface misuse, not semantic misuse. The description still carries the
-   *why/when*, exactly once. A validated schema with no purpose sentence is
+   *why/when*. A validated schema with no purpose sentence is
    half an interface.
 3. **Examples bias consumers toward shown paths — directionally supported,
    capability-dependent.** For tool use, demonstrations can induce biased
@@ -78,9 +78,10 @@ reception-checked, no contrasting citations or notices on anchors):
 4. **Errors are structured diagnostics the consumer can act on** — a machine-
    readable reason and, where known, the corrective move — not strings to
    pattern-match.
-5. **One purpose sentence per operation** — the why/when, stated once, in the
-   interface itself. Never duplicated into a system prompt or a README (that
-   duplicate is context-audit's DUPLICATE class waiting to happen).
+5. **Define the purpose in the interface.** If the description appears
+   only after selection, keep a short discovery cue where the consumer
+   makes that choice. Maintain one authoritative definition. Before
+   removing a cue, check when the remaining guidance reaches each path.
 6. **Example-lint:** every usage example must carry a written justification
    naming the weaker-consumer audience it serves, or be converted into a
    structural fix and deleted.
@@ -90,12 +91,18 @@ reception-checked, no contrasting citations or notices on anchors):
 
 ## The consumer test (falsifiable gate)
 
-An interface passes when a **cold consumer** — an agent given only the schema
-and one-line descriptions, with no examples and no surrounding conversation —
-produces a semantically correct first call for each of the top intended
-operations. Run it before shipping and after any schema change. Fail → fix
-structure; adding prose or examples to pass the gate is recorded as a
-compatibility concession, not a fix. Keep the transcript as the gate evidence.
+Test two decisions before shipping and after relevant changes. First,
+can a cold consumer find the operation when needed using the actual
+discovery surface? Include recovery and resume if those paths matter.
+Check a nearby task where the operation should be skipped. Then, given
+only the schema and one-line descriptions, can a cold consumer make a
+semantically correct first call for each top operation?
+
+Use a fresh context for each cold check and keep the evidence for each
+decision. Supplying a description tests use
+and leaves discovery open. Fix a missing cue at the point of selection
+and a missing parameter constraint in the schema. Record any compatibility
+examples and the consumers they serve.
 
 ## Common rationalizations
 
@@ -105,7 +112,7 @@ compatibility concession, not a fix. Keep the transcript as the gate evidence.
 | "The description can clarify what the type doesn't" | Descriptions carry *why*; structure carries *how*. Prose patching a loose type is the documented dominant failure mode. |
 | "More enum values make it flexible" | Each value is a contract you must honor forever. Flexibility you can't promise belongs in an open field, honestly typed. |
 | "Schema validates, so the interface is done" | Contract adherence ≠ semantic correctness — the controlled study split exactly this. Run the consumer test. |
-| "Our consumer is smart, it'll figure it out" | Then the interface is fine to test — the cold-consumer gate costs one dispatch. Guessing is the thing being prevented. |
+| "Our consumer is smart, it'll figure it out" | A capable consumer can still miss a tool or guess the meaning of a parameter. Test each decision. |
 
 ## Handoff boundaries
 

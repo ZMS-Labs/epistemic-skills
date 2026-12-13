@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Validate mission-custody@1 records without third-party dependencies.
 
-Record kinds: mission-manifest@1, checkpoint@1, receipt@1, acceptance-verdict@1.
+The supported storage and read-only report kinds are listed in RECORD_KINDS.
 validate_record() dispatches on the required "record" field and returns a list
 of "FIELD: reason" strings; empty list means valid.
 """
@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import Any
 
 STATES = {"draft", "active", "reopened", "verifying", "completed", "cancelled"}
+OPEN_STATES = STATES - {"completed", "cancelled"}
 TIERS = {"operator-accepted", "declared-role-separation"}
 VERDICTS = {"PASS", "FAIL", "INCONCLUSIVE"}
 RECORD_KINDS = {
@@ -31,6 +32,8 @@ RECORD_KINDS = {
     # store, so it never reaches the chain, the receipts directory, or
     # `atomic_write_json`'s pre-write validation of things that do.
     "continuity-report@1",
+    "resume-check@1",
+    "chain-audit@1",
 }
 
 # The epoch this reader implements, per record family. RECORD_KINDS above is a
@@ -56,6 +59,8 @@ SUPPORTED_EPOCHS = {
     "receipt": 1,
     "acceptance-verdict": 1,
     "continuity-report": 1,
+    "resume-check": 1,
+    "chain-audit": 1,
 }
 
 
@@ -575,7 +580,114 @@ def validate_record(record: Any, *,
         return validate_receipt(record)         # Task 3
     if kind == "continuity-report@1":
         return validate_continuity_report(record)
+    if kind == "resume-check@1":
+        return validate_resume_check(record)
+    if kind == "chain-audit@1":
+        return validate_chain_audit(record)
     return validate_acceptance_verdict(record)  # Task 3
+
+
+def _positive_integer(value: Any) -> bool:
+    # JSON Schema accepts 1.0 as an integer. A JSON boolean never qualifies.
+    return (type(value) is int or isinstance(value, float) and value.is_integer()) and value >= 1
+
+
+def validate_chain_audit(rec: dict) -> list[str]:
+    """An older summary without either reference is readable but cannot bind a review."""
+    fields = {"record", "read_only", "checkpoints", "latest_revision", "chain_ok", "breaks"}
+    identified = "mission_id" in rec or "latest_checkpoint_sha256" in rec
+    if identified:
+        fields.update({"mission_id", "latest_checkpoint_sha256"})
+    errors: list[str] = []
+    _check_exact_fields(errors, rec, fields, "chain-audit")
+    if errors:
+        return errors
+    ok = rec["chain_ok"]
+    _require(errors, rec["read_only"] is True, "read_only", "true required")
+    _require(errors, isinstance(ok, bool), "chain_ok", "boolean required")
+    _require(errors, _positive_integer(rec["checkpoints"]), "checkpoints", "positive count required")
+    revision = rec["latest_revision"]
+    _require(errors, _positive_integer(revision) or (ok is False and revision is None),
+             "latest_revision", "positive revision or null on failure required")
+    if identified:
+        _require(errors, isinstance(rec["mission_id"], str) and bool(_ID_RE.match(rec["mission_id"])),
+                 "mission_id", "kebab-case identifier required")
+        digest = rec["latest_checkpoint_sha256"]
+        _require(errors, is_sha256(digest) if ok else digest is None,
+                 "latest_checkpoint_sha256", "sha256 on success and null on failure required")
+    breaks = rec["breaks"]
+    if not isinstance(breaks, list) or (not breaks) != ok:
+        return errors + ["breaks: expected an empty list on success and findings on failure"]
+    for i, row in enumerate(breaks):
+        if isinstance(row, dict) and isinstance(row.get("checkpoint"), str) and row["checkpoint"]:
+            if (set(row) == {"checkpoint", "error"}
+                    and isinstance(row["error"], str) and row["error"]):
+                continue
+            # A failed audit can report any JSON value it actually observed.
+            if (set(row) == {"checkpoint", "expected_prev", "observed_prev"}
+                    and (row["expected_prev"] is None or is_sha256(row["expected_prev"]))):
+                continue
+        errors.append(f"breaks[{i}]: expected a checkpoint error or link discrepancy")
+    return errors
+
+
+_AGREES = {"matched", "retired-absent", "acknowledged-sibling"}
+_UNAVAILABLE = {"receipt-missing-or-invalid", "receipt-unreadable", "receipt-newer-epoch"}
+_OBSERVATIONS = _AGREES | _UNAVAILABLE | {"mismatch", "retired-present", "sibling-change"}
+
+
+def resume_check_result(artifacts: list, pending: bool, unresolved: list,
+                        uncommitted: list | None) -> str:
+    if (pending or unresolved or uncommitted != []
+            or any(row["state"] not in _AGREES for row in artifacts)):
+        return "attention"
+    return "consistent" if artifacts else "uncovered"
+
+
+def validate_resume_check(rec: dict) -> list[str]:
+    """Check shape and internal agreement. A report cannot verify live files."""
+    fields = {"record", "mission_id", "revision", "status", "checkpoint_sha256",
+              "read_only", "artifacts", "unresolved_verdicts", "checkpoint_pending", "result"}
+    # Earlier development builds reported only observations of covered files.
+    if "uncommitted_receipts" in rec:
+        fields.add("uncommitted_receipts")
+    errors: list[str] = []
+    _check_exact_fields(errors, rec, fields, "resume-check")
+    if errors:
+        return errors
+    _require(errors, rec["read_only"] is True, "read_only", "true required")
+    _require(errors, isinstance(rec["mission_id"], str) and bool(_ID_RE.match(rec["mission_id"])),
+             "mission_id", "kebab-case identifier required")
+    _require(errors, _positive_integer(rec["revision"]),
+             "revision", "positive integer required")
+    _require(errors, is_sha256(rec["checkpoint_sha256"]), "checkpoint_sha256", "sha256 required")
+    _require(errors, _in_vocab(rec["status"], OPEN_STATES), "status", "open mission required")
+    _require(errors, isinstance(rec["checkpoint_pending"], bool), "checkpoint_pending",
+             "boolean required")
+    _require(errors, _str_list(rec["unresolved_verdicts"]), "unresolved_verdicts",
+             "string list required")
+    extra = rec.get("uncommitted_receipts", [])
+    _require(errors, extra is None or _str_list(extra), "uncommitted_receipts",
+             "list of names or null required")
+    artifacts = rec["artifacts"]
+    if not isinstance(artifacts, list):
+        return errors + ["artifacts: list required"]
+    for i, row in enumerate(artifacts):
+        if not isinstance(row, dict) or set(row) != {"path", "receipt", "state"}:
+            errors.append(f"artifacts[{i}]: expected path, receipt and state")
+            continue
+        path = row["path"]
+        _require(errors, (isinstance(path, str) and bool(path))
+                 or (path is None and _in_vocab(row["state"], _UNAVAILABLE)),
+                 f"artifacts[{i}].path", "path required unless receipt unavailable")
+        _require(errors, isinstance(row["receipt"], str) and bool(row["receipt"]),
+                 f"artifacts[{i}].receipt", "receipt id required")
+        _require(errors, _in_vocab(row["state"], _OBSERVATIONS),
+                 f"artifacts[{i}].state", "unknown observation")
+    if not errors and rec["result"] != resume_check_result(
+            artifacts, rec["checkpoint_pending"], rec["unresolved_verdicts"], extra):
+        errors.append("result: inconsistent with observations")
+    return errors
 
 
 CONTINUITY_REPORT_FIELDS = {

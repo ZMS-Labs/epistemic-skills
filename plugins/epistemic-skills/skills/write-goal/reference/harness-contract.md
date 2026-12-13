@@ -1,104 +1,167 @@
 # Native harness contract
 
-This is an adaptation procedure, not a goal runner or a product capability table.
-Apply it only to explicitly requested goal authoring or authorized native activation.
-A draft-only instruction prohibits activation even when a suitable tool is available.
+Use the selected interface for the requested operation. A complete objective
+and clear start authority can go directly through these checks. Drafting,
+approving wording or inspecting status gives no permission to activate.
 
-## Discover the selected surface
+## Match the request to the host
 
-Identify product, invocation path (tool, API, command, UI, or plugin), installed
-version where exposed, and the exact schema/help consulted. Inspect current goal or
-loop state before creating anything. Reuse or reconcile an existing authorized
-objective; never silently replace it or start a duplicate. If state cannot be read,
-report that uncertainty and do not retry a potentially successful submission blindly.
+Inspect the current tool schema, capabilities or installed help for this
+invocation path. Use current official documentation for unresolved facts.
+Reuse pertinent observations while the version, interface and behavior
+still match. Recheck changed or contradictory details. Keep only the source,
+version or date and facts needed for continuation in an existing task record.
+Separate observations, documentation and unknowns.
 
-Use current exposed tool schema/capability responses or installed implementation/help
-first; consult current official documentation only for unresolved facts. Record a
-compact surface profile in the existing task record when needed for continuation:
-source coordinate/version/date, each pertinent fact, and whether it is explicit,
-documented, safely observed, or unknown. Schema silence does not prove unlimited
-payloads. Revalidate on interface/version changes, contradictory results, or material
-coverage gaps; a cached profile is only valid within its observed scope. No full
-platform survey is required when the relevant scoped facts remain current.
+Check what the user requires of this host.
 
-Discover separately:
+| Requested effect | What to establish before starting |
+|---|---|
+| Store an objective | Where it will live, which executor can read it and whether writing also starts work |
+| Start or repeat work | What invokes the executor, which goal it will use, concurrency limits and how it stops |
+| Wake on a schedule | An authorized scheduler with the required timing, target and lifetime |
+| Continue after interruption | Which state and references the executor can recover on that resume path |
 
-- Operations and required/optional fields, active/concurrent-objective restrictions.
-- Goal storage, repeated execution, scheduling, and persistence across resume.
-- Objective and separate completion fields; supported references/attachments and the
-  executor's access now and on the claimed resume path.
-- Field and whole-request limits, counting units, prefixes, escaping, serialized
-  wrappers, and required transport representation.
-- Native defaults and optional token/time/iteration budgets. Omit unrequested optional
-  budgets rather than populating a default yourself. If a mandatory control forces a
-  material tradeoff, surface it; do not invent a user budget.
-- Pause, cancel, resume, block, and completion semantics; thresholds and who can invoke
-  each transition. Preserve the user's interrupt authority. Do not map pause to
-  complete, manufacture a blocked status, or assume a status setter resumes execution.
-- Returned identity/status, readback, normalized storage, and acknowledgment limits.
+A loop can serve a loop-only request. Storage alone cannot establish that
+anything will run. If a required property is unavailable or unknown, keep
+the contract and report the limit. A separate scheduling request needs its
+own supported mechanism. Never create an extra recurring job as a fallback.
+
+## Check existing state and permission
+
+Inspect available state before writing. Compare the intended target, full
+objective, completion terms and current status. Check the latest instruction
+again immediately before any write, including corrections and retries.
+
+- **Matching active goal.** Compare stored terms with the latest agreement,
+  including separate completion fields. Reuse a confirmed match. A stale
+  term can shorten or extend the work. Report conflicts and preserve the
+  existing goal unless the necessary change is authorized.
+- **Paused goal.** Preserve the pause unless the user has requested
+  resumption. A request to edit the draft or replace stored text alone
+  cannot authorize a setter that also resumes execution.
+- **Different goal.** Preserve it unless replacement is authorized. For a
+  requested second goal, verify the host supports an independent slot. If
+  a material choice remains, ask only about that conflict.
+- **Unknown state.** Honor conditions such as “only if there is no goal.”
+  A missing reader cannot prove emptiness. A prior uncertain submission
+  requires reconciliation before another write.
+
+### Which change did the user authorize?
+
+Use the narrowest documented operation that can preserve the user's
+condition at the write. This matters whenever another session could
+change the same record. Inspect the actual host. These examples describe
+possible capabilities.
+
+| Instruction | Relevant condition |
+|---|---|
+| Start in any empty slot | Creation refuses an occupied slot. An earlier empty read cannot make replacement safe. |
+| Replace the assignment I just reviewed | Check the exact assignment and version at the update. The same name and text can recur on a different assignment. |
+| Resume this paused job | Check that it is still that job and the requested change is still a resumption. A new pause may have its own reason. |
+| Use work already running under these terms | Read the identity, current status and essential terms. Reuse a confirmed match without restarting it. |
+
+An extra read can catch a change that has already landed. It leaves
+a gap before the write. If a necessary condition cannot be enforced,
+hold the affected operation and explain what would enable it. A strict
+version check can also decline a harmless note. Reassess the difference
+before deciding whether to try again. Do not turn a one-time authorization
+into permission to replace whichever version is now current.
+
+Check permission separately. Even a conditional update cannot observe
+a stop that has not reached the service. Follow the interruption procedure
+as soon as it arrives. Preserve any separate mission or handoff obligations.
+
+### Codex examples by interface
+
+Check the operations actually exposed in this session. Other installations,
+including Kimi, can have different names, fields and effects.
+
+**Separate read and create.** With `get_goal` and `create_goal`, inspect the
+current goal first. Use the supported operation for the authorized transition.
+If a conflict appears between inspection and creation, reread the state
+before acting. Never overwrite a newly discovered goal to force creation.
+
+**Thread setter without a reader.** Some interfaces expose
+`set_goal({objective})` to set and activate the current thread's goal.
+It can replace a goal and resume a paused one. Review the visible thread,
+previous submissions, acknowledgments and intervening instructions. If
+the user expressly requests setting and activating this objective and no
+conflict or unmet condition is known, submit once with proof and stopping
+conditions inline. Disclose that prior state could not be independently
+inspected. An unseen objective could be replaced. When preserving a prior
+goal matters, require evidence of a safe transition or instructions that
+cover that risk. Never use the setter to discover state.
+
+If the only reply is `{"status":"active"}`, report “The host acknowledged
+an active goal on this thread. I couldn't read back the stored objective
+or verify a schedule.” That response supplies no identity or evidence of
+later execution or persistence.
 
 ## Encode without changing the goal
 
-Preserve outcome, primary proof and integrity/provenance guards, scope, protected
-state, authority/cost boundaries, inspect/act/verify loop, and stop conditions. Remove
-repetition and formatting overhead first. Map proof into a separate completion field
-only if supported; otherwise keep it in the objective. Unknown unsupported options
-must not be invented. Validate required fields and applicable limits before submission.
+Preserve the outcome, priority, proof and integrity checks, provenance,
+scope, cost limits, protected state, action and verification loop, and
+stopping conditions. Use a separate completion field where supported.
+Otherwise keep the proof inline. Send only supported fields. Omit optional
+token, time and iteration budgets unless the user requested them. Report
+any requested limit the host cannot apply. If a required budget is
+unsupported or a mandatory host limit forces a material tradeoff, resolve
+that before submitting. Never invent a user budget.
 
-Count the actual submitted representation using the surface's unit. Characters,
-Unicode code points, UTF-16 code units, UTF-8 bytes, and tokens are not interchangeable.
-This synthetic control demonstrates the distinction without asserting a host limit:
+Check the actual field and whole-request limits in their documented units.
+Count prefixes, wrappers, escaping and separators when the host counts them.
+Distinguish Unicode code points, UTF-16 code units and UTF-8 bytes.
+A token limit requires the relevant tokenizer.
 
-```python
-payload = "A" + chr(0x1F680)
-assert len(payload) == 2
-assert len(payload.encode("utf-16-le")) // 2 == 3
-assert len(payload.encode("utf-8")) == 5
-```
-
-If wrappers count, serialize with the actual escaping/separators and count that
-serialization, including the command prefix if applicable. A tokenizer is required
-for a token limit; do not substitute a character estimate. Unknown limits remain
-unknown until a safe observation or authoritative source resolves them. Tests use
-profile-specific synthetic limits, never purported product quotas.
-
-A shorter objective may reference a fuller versioned contract only after verifying
-that the actual executor can retrieve and consume it now and on the relevant resume
-path. Keep essential constraints inline. A file on the author's machine or a URL
-accessible only to the author is insufficient. If representation cannot preserve the
-contract, retain the usable draft and name the precise limitation; resolve a material
-change only when necessary. Never truncate essential terms to obtain acceptance.
+Unknown limits stay unknown. Remove repetition and formatting first. Use a
+versioned reference only after checking that the actual executor can retrieve
+and use it now and on any required resume path. Keep essential terms inline.
+If the contract cannot fit, return the draft with the precise limitation.
 
 ## Submit and inspect
 
-1. Confirm explicit start authority still applies and no intervening pause/cancel or
-   changed instruction supersedes it. Draft approval without start intent is not a
-   license to ignore a draft-only restriction.
-2. Invoke the discovered native mechanism with the authorized representation. Let the
-   native executor own repetition and lifecycle; do not build a second loop.
-3. On definite validation rejection, correct syntax/representation within the existing
-   scope and retry boundedly. A changed substantive outcome needs new authority.
-4. On timeout or ambiguous submission, inspect active state before retrying. Match the
-   returned identity and contract when possible; if inspection cannot resolve whether
-   creation succeeded, hold the duplicate-prone action and report the uncertainty.
-5. Read back identity, native status and stored fields when supported. Compare all
-   essential terms and completion fields, accounting only for documented harmless
-   normalization. Detect truncation or missing terms; do not describe a damaged stored
-   contract as successfully activated. Use a supported authorized correction or hold
-   the dependent claim; do not blindly create another goal or invent pause semantics.
-6. With acknowledgment only, report acceptance acknowledged and stored-content/state
-   verification unavailable. Do not upgrade acknowledgment into execution, persistence,
-   or outcome evidence. Preserve native identity and state reference if exposed.
+Invoke the supported mechanism once for the authorized operation. Read back
+identity, native status, stored objective and completion fields wherever
+available. Match the intended goal and compare all essential terms. Allow
+only documented harmless normalization, such as a specified newline change.
 
-Return one honest state: drafted; native activation observed (with its evidence
-level); ambiguous; rejected; or unavailable. Unsupported persistence must be visible
-when the authorized contract requires it. A loop-only host may serve a loop-only
-request, but cannot be presented as cross-session goal storage. Activation/termination
-and substantive completion remain distinct; the agreed proof decides the latter.
+| Evidence | Next action |
+|---|---|
+| Definite conflict with another assignment | Inspect the current state. Reuse an authorized match or preserve the conflict. Try a different operation only when the new facts and permission justify it. |
+| Definite validation rejection with no write | Fix the representation within scope. Retry only with a specific correction and a bounded attempt limit. |
+| Timeout, lost response or uncertain effect | Inspect without writing. Reuse a confirmed match. Reconcile pending requests before any retry. |
+| Acknowledgment only | Report exactly what the host accepted and the missing readback. Preserve submitted text separately from any stored copy. |
+| Changed, truncated or missing terms | Identify the mismatch and any running risk. Use a supported, authorized correction and check again. Otherwise flag the damaged contract and hold dependent work. |
+| Matching stored terms | Report the observed identity and status. A stored draft may still need an authorized start. |
 
-## Local verification scope
+**An empty read after a timeout is inconclusive.** The first write might
+still arrive or the reader might lag. Use an authoritative request status
+or receipt if available. Retry only if the attempt definitively ended
+without taking effect, cannot take effect later and the grant still holds.
+Otherwise report the uncertainty and hold any duplicate start. Carry that
+uncertainty across interruptions.
 
-`../evals/trigger-and-scope/adapter-fixtures.json` and the existing test runner exercise
-synthetic profiles and response traces. They check counting, call ordering, stored
-content and reporting boundaries; they do not call a native host, establish real
-quotas, or measure behavioral improvement.
+Preserve the native identity if supplied, the contract and outstanding work
+in an existing task record when needed across interruptions. Report actual
+effects separately for activation, scheduling, execution and completion.
+The executor remains responsible for the agreed proof.
+
+## Interruptions
+
+Stop affected work and retries immediately on a pause, cancellation or
+redirect. If a call was in flight, check what took effect. Use a supported
+control for the requested transition and verify the result where possible.
+If the host cannot pause a running goal, say so clearly and identify what
+may still run. Never report that the host stopped without evidence.
+
+If `stop_goal` exists, respect its actual outcome definitions, thresholds and
+who may invoke it. A pause cannot justify declaring completion or blockage.
+An old activation grant cannot override a later pause. Before resuming,
+verify the current instruction covers the same goal and requested changes.
+
+## Verification limits
+
+A local size calculation cannot establish the host's quota or whether it
+accepted the request. Check the host's response and verify the actual task
+outcome separately.

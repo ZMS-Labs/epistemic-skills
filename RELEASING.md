@@ -99,6 +99,15 @@ under the then-required independent-judgment gate. Its original five disclosures
 Those terms describe the v6 regime and its historical records; they do not impose
 independence requirements on v7 or retroactively change any v6 verdict.
 
+## Before selecting a candidate
+
+Revisit the [shape of the suite](docs/MAINTAINING.md#review-the-shape-of-the-suite)
+before freezing a release. Cover every current method and the gaps between
+them. Reuse the plan or review record to explain material choices, the best
+simpler alternative, what could get worse and what would reverse the decision.
+Carry unresolved evidence into the release limits. This is design work,
+with no new approval or recurring model run.
+
 ## Release gate
 
 Before creating the tag, record every row below against the exact release

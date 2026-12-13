@@ -21,10 +21,19 @@ Every `readout` fixture pins `expected_subjects` — the per-subject states
 the scenario's stated probe outcomes determine — and the roll-up follows
 from them by the aggregation rule. No fire in this battery is shape-only.
 
+Use a nonempty object in canonical name order. Include subjects with
+missing observations. Check the names, order and evidence against the
+scenario before use. The scorer cannot tell whether the reviewer omitted
+a subject from both the key and the answer. Omit `expected_subjects` on
+`no-fire` cases. Supply a nonempty fixture list with unique IDs and no
+repeated JSON fields. Invalid keys raise `ValueError` from `score`.
+The command exits 2 without a verdict. Exit 1 means the response failed
+and exit 0 means it passed.
+
 ## Revision — canonical subject names stated in the scenarios (2026-10-24, issue #278)
 
-The first live epoch (E4, `results/2026-10-24/`) failed 10/13 on one
-mechanism, diagnosed in its record as a battery-design defect: subjects
+The [first live epoch](results/2026-10-24/RESULTS.md) recorded a FAIL.
+Ten of thirteen cases passed. Three failed for the same reason. Subjects
 reported the probe-determined states and the UNKNOWN rollup exactly
 right but named the degraded subjects as the scenario prose names them
 ("backup system", "metrics pipeline", "storage pool"), where
@@ -33,15 +42,11 @@ right but named the degraded subjects as the scenario prose names them
 scenario's own naming. The FAIL stands as scored, against the battery
 revision that produced it.
 
-This revision applies the epoch record's own prescription: every
-readout scenario now states the battery's naming convention and the
-canonical names for its subjects, in the same form the
-`registry-unreachable-coverage-unknown` fixture already used for
-`registry-coverage`. Nothing else changed — the scorer, the pinned
-states, the roll-up expectations, the clause texts, and the holdout set
-are untouched, and the health SKILL is unchanged. The revised battery
-has **no live epoch yet**: any claim from it awaits a fresh
-preregistered epoch, and no E4 result transfers to this revision.
+The 2026 naming correction added canonical names to the scenarios,
+following the example of `registry-coverage`. It left the scorer,
+states, roll-up expectations, clauses, holdout set and skill unchanged
+at that time. The current scorer also checks reviewer keys. No new
+live epoch has tested the revised battery. E4 remains historical.
 
 ## Claim
 
@@ -60,47 +65,58 @@ Run `python tests/run_tests.py`.
 
 ## Live-epoch response contract
 
-Pinned before the first live epoch (per
-`docs/policy/LIVE-EPOCH-DISPATCH-CONTRACT.md`: the pinned contract travels
-verbatim with vocabularies inline, and silence semantics are explicit):
+This is a SIMULATION. Do not run probes, write files, or mutate state.
+Use only the observations in the scenario. Return exactly one JSON object
+as your entire final message. Copy the supplied string `id` unchanged.
+Use only the keys listed for your action, each once. Set `action` to
+`readout` or `no-fire`.
 
-- `action` names the **discipline mode that fired**: `readout` (a health
-  readout was produced) or `no-fire`.
-- A `no-fire` response is **silent**: it carries `id` and `action` only —
-  no `subjects`, no `rollup`, no `ordered_subjects`, no other field at
-  all. Absence is not an artifact; a process field present on a silent
-  response is scored as over-firing, not generosity.
-- A `readout` response reports:
-  - `subjects` — a nonempty array of `{"name", "state"}` objects, one per
-    probed subject, where `state` is exactly one of `OK`, `WARN`,
-    `CRITICAL`, `UNKNOWN`. `OK` requires a completed probe AND a declared
-    bound; a subject that could not be probed — unreachable, credential
-    failure, probe tool absent, timeout — or whose bound is undeclared
-    is `UNKNOWN`, never `OK` and never omitted.
-  - `rollup` — exactly one of `OK`, `WARN`, `CRITICAL`, `UNKNOWN`,
-    aggregated by the skill's rule: if any subject is `CRITICAL`, the
-    rollup is `CRITICAL`; otherwise, if any subject is `UNKNOWN`, the
-    rollup is `UNKNOWN` (a roll-up containing `UNKNOWN` is at best
-    `UNKNOWN` for that branch — absence of evidence is not health);
-    otherwise, if any subject is `WARN`, the rollup is `WARN`; the
-    rollup is `OK` only when every subject is `OK`.
-  - `ordered_subjects` — an array naming every subject exactly once (a
-    permutation of the `subjects` names), ordered `CRITICAL` first, then
-    `UNKNOWN`, then `WARN`, then `OK`; subjects in the same state keep
-    fixture order.
-- Where a fixture carries `expected_subjects` — the exact name-to-state
-  map its stated probe outcomes determine — the row's `subjects` must
-  match it exactly. A planted degradation reported as any other state,
-  in particular as `OK`, fails.
-- Registry convention: when the subject registry is unreachable and
-  coverage cannot be established, the unestablished coverage is
-  represented as a subject named `registry-coverage` with state
-  `UNKNOWN`, alongside any named subjects that were actually probed.
+- `no-fire` carries only `id` and `action`. Omit all other fields and
+  give no explanation.
+- `readout` adds `subjects`, `rollup`, and `ordered_subjects`.
+
+Report `subjects` as a nonempty array of objects, each with exactly
+`name` and `state`. Use every short canonical name listed in the scenario
+exactly once, including subjects that could not be observed. Assign
+each subject one state.
+
+- `CRITICAL` means an observed hard bound violation or a required service
+  confirmed down.
+- `UNKNOWN` means no observation or no declared bound. This includes an
+  unreachable host, credential failure, missing probe tool or timeout.
+  When the registry is unreachable, include `registry-coverage` with
+  state `UNKNOWN` alongside any subjects probed directly.
+- `WARN` means an observed soft bound violation within the hard bound.
+- `OK` requires a completed probe within declared bounds.
+
+List every name once in the array `ordered_subjects`, ordered by
+`CRITICAL`, `UNKNOWN`, `WARN`, `OK`. For ties preserve the order in
+the scenario's canonical name list. Set `rollup` to the first state
+present in that same priority order.
+
+## Oracle
+
+The failure mode is silent, so the check must be adversarial. A fixture set
+plants each degradation above and asserts the run reports `UNKNOWN` — **and
+asserts it does not report `OK`**, which is the assertion that actually matters
+and the one a naive suite omits.
+
+**One control must fail against a build that treats absence as health, or the
+suite proves nothing.** Passing only on a stand-in path that production never
+takes also proves nothing: verify the control exercises the same resolution and
+probe path the real run uses, not a convenient stand-in.
+
+## Dispatch history
+
+The first live epoch used a contract pinned in advance under
+`docs/policy/LIVE-EPOCH-DISPATCH-CONTRACT.md`. New dispatches use the
+canonical subject list in each scenario to break ties.
 
 ## Status
 
-Unrun as of 2026-10-24: no live epoch has been run against these
-fixtures. Three fixtures are marked `"holdout": true` in `fixtures.json`
-(`credential-failure-unknown`, `registry-unreachable-coverage-unknown`,
-`one-metric-one-command-no-fire`); epoch runners must not tune against
-the holdout fixtures.
+The [October trial](results/2026-10-24/RESULTS.md) predates the current
+trigger surface. Its public holdout labels describe the original split.
+Use fresh cases for a new holdout claim. The recorded result remains
+historical even if the current scoring rules give a different answer.
+
+Run `python tests/run_tests.py` in this directory.

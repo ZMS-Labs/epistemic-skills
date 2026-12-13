@@ -5,7 +5,7 @@ Stdlib only. Given a run directory + its gauntlet-run-record@1 (run-record.json,
 produced by finalize_run.py), re-checks — independently, all legs reported:
 
   1. HASH CHAIN — recompute sha256 of every artifact the record binds (dossier,
-     selection, per-lens reports, fingerprint, arbitration/ruling-set, summary,
+     selection, per-lens reports, fingerprint, gate replies, arbitration/ruling-set, summary,
      role-binding ref) and compare. Any edit after finalize is detected:
      HASH-MISMATCH:<path>.
   2. EVIDENCE-ROOT PIN — recompute the evidence-root tree hash; a mismatch means
@@ -19,9 +19,10 @@ produced by finalize_run.py), re-checks — independently, all legs reported:
      REGISTRY-DRIFT (exit 3) — an explicit named outcome, never a silent pass/fail.
      Wildcard seats are deterministic from the frozen subject seed and registry; run
      telemetry is never an input.
-  4. VERDICT GATE — re-derive GO/CONDITIONAL/NO-GO from the ruling-set@1 P1/P2 status
-     fields (P1 open => NO-GO; else P2 open => CONDITIONAL; else GO) and compare to
-     both the ruling-set's computed_verdict and the record's verdict: VERDICT-MISMATCH.
+  4. VERDICT GATE — re-derive GO/CONDITIONAL/NO-GO from saved gates and ruling-set@1 P1/P2 status
+     fields (selected BLOCK or P1 open => NO-GO; else P2 open => CONDITIONAL; else GO) and compare to
+     both the ruling-set's computed_verdict and the record's verdict. Rebuild the
+     whole record from source artifacts to catch dropped reports or conditions.
 
 This converts "computed verdict" and "replayable selection" from doctrine to check.
 What it NEVER certifies: verdict-truth, lens independence, freshness beyond the
@@ -35,14 +36,17 @@ Exit codes: 0 all legs pass · 1 a check failed (named reason) · 2 invalid invo
 3 REGISTRY-DRIFT (registry mutated since the run; re-run the selector or pin the registry)
 """
 from __future__ import annotations
-import argparse, hashlib, importlib.util, json, re, shutil, sys, tempfile
+import argparse, hashlib, importlib.util, json, re, runpy, shutil, sys, tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 EXAMPLE_RUN = ROOT / "examples" / "example-run"
 
 RECORD_KIND = "gauntlet-run-record@1"
-FENCED_JSON_RE = re.compile(r"```json\s*(.*?)```", re.S)
+finalizer = runpy.run_path(str(ROOT / "scripts" / "finalize_run.py"))
+extract_ruling_set = finalizer["extract_ruling_set"]
+derive_verdict = finalizer["derive_verdict"]
+strict_json = finalizer["rules"]["strict_json"]
 
 
 def sha256_file(path: Path) -> str:
@@ -62,38 +66,8 @@ def tree_sha256(root: Path) -> str:
     return h.hexdigest()
 
 
-def extract_ruling_set(text: str) -> dict | None:
-    for block in FENCED_JSON_RE.findall(text):
-        try:
-            obj = json.loads(block)
-        except json.JSONDecodeError:
-            continue
-        if isinstance(obj, dict) and obj.get("ruling_set") == "ruling-set@1":
-            return obj
-    return None
-
-
-def derive_verdict(rulings: list) -> str:
-    def open_at(priority):
-        return any(r.get("priority") == priority and r.get("status") == "open"
-                   for r in rulings)
-    if open_at("P1"):
-        return "NO-GO"
-    if open_at("P2"):
-        return "CONDITIONAL"
-    return "GO"
-
-
 def load_selector():
     spec = importlib.util.spec_from_file_location("select_lenses", ROOT / "scripts" / "select_lenses.py")
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
-    return mod
-
-
-def load_ruling_set_validator():
-    spec = importlib.util.spec_from_file_location(
-        "validate_ruling_set", ROOT / "scripts" / "validate_ruling_set.py")
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     return mod
@@ -112,7 +86,7 @@ def verify_run(run_dir: Path, record_path: Path | None = None) -> tuple[list, bo
     chain, pin_leg, replay_leg, gate_leg = legs
     drift = False
 
-    record = json.loads(record_path.read_text(encoding="utf-8"))
+    record = strict_json(record_path.read_text(encoding="utf-8"))
     if record.get("run_record") != RECORD_KIND:
         chain.failures.append(f"RECORD-KIND: expected {RECORD_KIND}, got {record.get('run_record')!r}")
         return legs, drift
@@ -120,10 +94,13 @@ def verify_run(run_dir: Path, record_path: Path | None = None) -> tuple[list, bo
     # Leg 1 — hash chain over every bound artifact
     bound = [record["dossier"], record["selection"], record["ruling_set"], record["summary"]]
     bound += record.get("reports", [])
+    bound += record.get("gate_responses", [])
     if record.get("fingerprint"):
         bound.append(record["fingerprint"])
     if (record.get("role_binding") or {}).get("ref"):
         bound.append(record["role_binding"]["ref"])
+    if (record.get("role_binding") or {}).get("judge"):
+        bound.append(record["role_binding"]["judge"])
     for art in bound:
         path, want = run_dir / art["path"], art.get("sha256") or art.get("replay_sha256")
         if not path.is_file():
@@ -143,8 +120,10 @@ def verify_run(run_dir: Path, record_path: Path | None = None) -> tuple[list, bo
 
     # Leg 3 — selector replay (non-hermetic: registry checked first, drift is explicit)
     selection_path = run_dir / record["selection"]["path"]
-    recorded_selection = json.loads(selection_path.read_text(encoding="utf-8"))
+    recorded_selection = strict_json(selection_path.read_text(encoding="utf-8"))
     replay = recorded_selection.get("replay") or {}
+    if recorded_selection.get("constraint_violations") != []:
+        replay_leg.failures.append(f"PANEL-CONSTRAINTS: {recorded_selection.get('constraint_violations')}")
     sel = load_selector()
     _, current_reg_sha = sel.load_registry()
     if current_reg_sha != replay.get("registry_sha256"):
@@ -171,24 +150,19 @@ def verify_run(run_dir: Path, record_path: Path | None = None) -> tuple[list, bo
             replay_leg.failures.append("SELECTOR-MISMATCH: re-derivation diverges from the "
                                        f"recorded selection ({'; '.join(diffs) or 'record shape'})")
 
-    # Leg 4 — verdict gate from ruling-set@1 P1/P2 fields
-    arb_path = run_dir / record["ruling_set"]["path"]
-    ruling_set = extract_ruling_set(arb_path.read_text(encoding="utf-8")) if arb_path.is_file() else None
-    if ruling_set is None:
-        gate_leg.failures.append("RULING-SET-MISSING: no fenced ruling-set@1 JSON in arbitration.md")
+    # Leg 4 — reconstruct from canonical artifacts, even when the record no
+    # longer mentions them. Current finalization rechecks the summary, gates,
+    # reports and evidence, including the lifted P2 conditions.
+    try:
+        rebuilt = finalizer["build_record"](run_dir)
+    except finalizer["FinalizeError"] as error:
+        gate_leg.failures.append(str(error))
     else:
-        # structural ruling-set validation on the REAL artifact, not only the
-        # shipped fixture — every OVERRULED ruling must preserve its
-        # validation_kernel (issue #37's gate applied at the verify path)
-        for error in load_ruling_set_validator().validate_ruling_set(ruling_set):
-            gate_leg.failures.append(error)
-        derived = derive_verdict(ruling_set.get("rulings", []))
-        if derived != ruling_set.get("computed_verdict"):
-            gate_leg.failures.append(f"VERDICT-MISMATCH: gate derives {derived} but ruling-set "
-                                     f"records {ruling_set.get('computed_verdict')!r}")
-        if derived != record.get("verdict"):
-            gate_leg.failures.append(f"VERDICT-MISMATCH: gate derives {derived} but run record "
-                                     f"records {record.get('verdict')!r}")
+        if rebuilt["verdict"] != record.get("verdict"):
+            gate_leg.failures.append("VERDICT-MISMATCH: record disagrees with arbitration")
+        for key in sorted(record.keys() | rebuilt.keys()):
+            if key not in record or key not in rebuilt or record[key] != rebuilt[key]:
+                gate_leg.failures.append(f"RECORD-MISMATCH:{key}")
     return legs, drift
 
 
@@ -202,6 +176,55 @@ def report(legs) -> int:
             print(f"[FAIL] {leg.name}: {f}")
         worst = max(worst, 3 if leg.drift else 1)
     return worst
+
+
+def current_control(current: Path, **subject_changes) -> None:
+    """Build a synthetic current-schema control in a fresh test directory."""
+    from dataclasses import asdict
+
+    def write(path, value):
+        path.write_text(json.dumps(value, indent=2) + "\n", encoding="utf-8")
+
+    shutil.copytree(EXAMPLE_RUN, current)
+    sp = current / "prompts" / "selection.json"
+    subject = json.loads(sp.read_text(encoding="utf-8"))["replay"]["subject_vector"]
+    selection = load_selector().run({**subject, **subject_changes})
+    write(sp, selection)
+    panel = selection["selection"]
+    seats = []
+    reports = current / "reports"
+    for entry in panel["evaluators"]:
+        lens = entry["id"]
+        path = reports / (lens + ".md")
+        if not path.exists():
+            path.write_text("No findings.\n", encoding="utf-8")
+        seats.append({"seat": "evaluator:" + lens, "model_family": "synthetic-family-a"})
+    seats.append({"seat": "judge:" + panel["judge"], "model_family": "synthetic-family-b"})
+    write(sp.with_name("seats.json"), {"seats": seats})
+    arb = current / "arbitration.md"
+    packet = extract_ruling_set(arb.read_text(encoding="utf-8"))
+    first, second, _ = packet["rulings"]
+    first.update(validation_kernel="The vocabulary is closed.", justification="No extension rule.",
+                 dissent_preserved="A closed set can be intentional.")
+    second.update(justification="The draft specifies a keyed hash.",
+                  dissent_preserved="A raw identifier would expose private data.")
+    packet["gates"] = [{"gate": gate, "result": "PASS"} for gate in panel["gates"]]
+    for reply in packet["gates"]:
+        (current / "gates").mkdir(exist_ok=True)
+        write(current / "gates" / (reply["gate"] + ".json"), reply)
+    arb.write_text("```json\n" + json.dumps(packet, indent=2) + "\n```\n", encoding="utf-8")
+    inspect = runpy.run_path(str(ROOT / "scripts" / "verify_evidence.py"))["verify_report"]
+    write(reports / "fingerprint.json",
+          [dict(asdict(inspect(p, current / "evidence")), report_path=p.name)
+           for p in sorted(reports.glob("*.md"))])
+    summary = current / "GAUNTLET-SUMMARY.md"
+    text = re.sub(r"(?m)^- \*\*Depth:\*\*.*$", "- **Depth:** " + subject_changes.get("depth", subject["depth"]),
+                  summary.read_text(encoding="utf-8"))
+    # This control never dispatches a materialized role.
+    text = re.sub(r"(?m)^- \*\*Role binding:\*\*.*$", "- **Role binding:** synthetic", text)
+    summary.write_text(re.sub(r"(?m)^- \*\*Panel composition:\*\*.*$",
+                              "- **Panel composition:** " + ", ".join(e["id"] for e in panel["evaluators"]),
+                              text), encoding="utf-8")
 
 
 def self_test() -> int:
@@ -220,15 +243,9 @@ def self_test() -> int:
 
     with tempfile.TemporaryDirectory() as td:
         current = Path(td) / "synthetic-current-control"
-        shutil.copytree(EXAMPLE_RUN, current)
-        sp = current / "prompts" / "selection.json"
-        subject = json.loads(sp.read_text(encoding="utf-8"))["replay"]["subject_vector"]
-        sp.write_text(json.dumps(load_selector().run(subject), indent=2) + "\n", encoding="utf-8")
-        spec = importlib.util.spec_from_file_location("finalize_run", ROOT / "scripts" / "finalize_run.py")
-        finalizer = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(finalizer)
+        current_control(current)
         (current / "run-record.json").write_text(
-            json.dumps(finalizer.build_record(current), indent=2) + "\n", encoding="utf-8")
+            json.dumps(finalizer["build_record"](current), indent=2) + "\n", encoding="utf-8")
         current_legs, current_drift = verify_run(current)
         if current_drift or any(leg.failures for leg in current_legs):
             fails += 1
@@ -287,7 +304,7 @@ def main() -> int:
         return 2
     try:
         legs, _ = verify_run(args.run_dir, args.record)
-    except (OSError, json.JSONDecodeError, KeyError) as e:
+    except (OSError, ValueError, KeyError, TypeError, AttributeError) as e:
         print(f"ERROR: RUN-RECORD-UNREADABLE: {e}", file=sys.stderr)
         return 2
     return report(legs)

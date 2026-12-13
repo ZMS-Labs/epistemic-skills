@@ -674,6 +674,11 @@ def main() -> int:
         require((candidate_packet / "candidate" / "SKILL.md").is_file(), "candidate packet omits v2 skill")
         require((candidate_packet / "candidate" / "reference" / "modules" / "index.md").is_file(),
                 "candidate packet omits module registry")
+        for resource in ("reference/formal-rigor-record.schema.json",
+                         "examples/valid-formal-rigor-record.json", "validate_record.py"):
+            require((candidate_packet / "candidate" / resource).read_bytes()
+                    == (runner.SKILL_ROOT / resource).read_bytes(), f"wrong candidate resource: {resource}")
+        require(not (candidate_packet / "candidate" / "evals").exists(), "unexpected evaluation directory")
         require((candidate_packet / "formal-rigor-fixture-transport.schema.json").is_file(),
                 "candidate packet omits the API-compatible arm output schema")
         forbidden_names = {"ground-truth.json", "score.py", "semantic-adjudication.md", "RESULTS.md"}
@@ -757,6 +762,41 @@ def main() -> int:
         require("with (FLEET_BRIDGE_LOCK if bridge else nullcontext()):" in
                 RUNNER_PATH.read_text(encoding="utf-8"),
                 "live execution path does not use the Fleet bridge serialization lock")
+
+        # Use the historical entry name even though Resolve now packages
+        # the candidate as a method. The checkout need not include v1 history.
+        from unittest.mock import patch
+        revision = "7" * 40
+        original = {"SKILL.md": b"v1 entry\r\n", "theory-battery.md": b"reference\n"}
+
+        def historical_git(command, *, capture_output, check):
+            path = "plugins/epistemic-skills/skills/applying-formal-rigor/"
+            prefix = f"{revision}:{path}"
+            require(command[:-1] == ["git", "-C", str(runner.REPO_ROOT), "show"]
+                    and command[-1].startswith(prefix) and capture_output and check,
+                    "read the pinned v1 revision")
+            return SimpleNamespace(stdout=original[command[-1][len(prefix):]])
+
+        snapshot = tmp_root / "historical"
+        with patch.object(runner.subprocess, "run", side_effect=historical_git):
+            runner.prepare_v1_snapshot(snapshot, revision)
+            runner.prepare_v1_snapshot(snapshot, revision)
+            historical_packet = tmp_root / "historical-packet"
+            runner.build_arm_packet(historical_packet, "v1-current", fixture_dir, v1_source_dir=snapshot)
+            require({p.name: p.read_bytes() for p in (historical_packet / "v1").iterdir()} == original,
+                    "the historical packet must preserve both original files")
+            require(not (historical_packet / "candidate").exists(), "v1 must exclude the candidate")
+            for filename in original:
+                target = snapshot / filename
+                target.write_bytes(b"changed")
+                try:
+                    runner.prepare_v1_snapshot(snapshot, revision)
+                except ValueError as exc:
+                    require(filename in str(exc) and target.read_bytes() == b"changed",
+                            "preserve and identify mismatched v1 bytes")
+                else:
+                    raise AssertionError("resumed with a mismatched v1 snapshot")
+                target.write_bytes(original[filename])
 
         neutral_packet = tmp_root / "neutral"
         runner.build_arm_packet(neutral_packet, "neutral", fixture_dir)

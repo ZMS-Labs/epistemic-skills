@@ -38,6 +38,9 @@ def main() -> int:
         REPO_ROOT / f"plugins/epistemic-skills/skills/{skill}/evals/trigger-and-scope"
         for skill in (
             "context-audit",
+            "decision-ledger",
+            "evidence-locked-uat",
+            "gauntlet",
             "write-goal",
             "outsource",
         )

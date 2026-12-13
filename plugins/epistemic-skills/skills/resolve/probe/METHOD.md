@@ -62,8 +62,9 @@ discriminator cannot separate the alternatives.
   establishes no production claim. A UI is not required for every probe.
 - **Comparative variants** — N thin builds of rival options, differing on the
   decision axis only. Distinctness gate: variants differing only in
-  cosmetics are ONE variant. (Feeds gauntlet option-sets: a built option is
-  evidence, a described one is hypothesis.)
+  cosmetics are ONE variant. For Gauntlet, report what the comparison
+  showed under the tested conditions. If the observation fits both
+  predictions, leave the choice open.
 - **Integration probe** — the thinnest end-to-end path through a doubted
   seam (does A actually talk to B), stubbing everything off-axis.
 

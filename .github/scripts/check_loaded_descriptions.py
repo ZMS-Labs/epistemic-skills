@@ -1,21 +1,17 @@
 #!/usr/bin/env python3
-"""Optional check: compare a harness's loaded description inventory to the package.
+"""Compare the package's discovery descriptions with a supplied host listing.
 
-This package cannot observe a remote harness's live description budget. When an
-operator captures the harness's loaded skill listing (one skill name and its
-resolved description per line, or JSON list of {name, description}), this check
-proves whether every packaged skill is present and whether any description was
-dropped or truncated relative to the packaged SKILL.md.
+Supply JSON rows with name and description, optionally wrapped in a skills
+object, or one tab- or pipe-separated pair per line. Keep the host, version
+and capture procedure with the receipt. For --codex-plugin supply only
+the selected plugin's JSON rows with name, description, enabled and pluginId.
+Check their installed paths before removing private paths from the capture.
+For --codex-prompt pass the absolute installed package path. Pipe the CLI's
+local debug prompt-input JSON on stdin. Keep the raw input private.
+The comparison rejects recognizable build indexes. It cannot authenticate
+plain rows or establish model use, trigger quality or remaining host capacity.
 
-Without a capture file the check exits 0 with an explicit LIVE_BLOCKED tier note.
-That is intentional: absence of a live capture must not silently become a pass
-claim about estate-wide headroom.
-
-``--require-capture`` is release-gate mode (v5 design AMENDMENT 2026-08-07, D8
-Path 1: "show estate headroom via a capture receipt"): there, a missing capture
-is a hard FAILURE, not a note — the mode a release pipeline must use if the
-operator elects Path 1 rather than publishing the Path-2 owner amendment. CI's
-default informational tier is unchanged without the flag.
+With no capture this check is informational unless --require-capture is set.
 """
 from __future__ import annotations
 
@@ -25,13 +21,16 @@ import re
 import sys
 import tempfile
 from pathlib import Path
+from runpy import run_path
+
+# Use the trusted sibling even when Python excludes the script directory (-I).
+parse_skill_frontmatter = run_path(str(Path(__file__).resolve().with_name("build_openai_bundles.py")))[
+    "parse_skill_frontmatter"
+]
 
 REPO = Path(__file__).resolve().parents[2]
 SKILLS = REPO / "plugins" / "epistemic-skills" / "skills"
-FRONTMATTER = re.compile(r"\A---\r?\n(.*?)\r?\n---", re.S)
-DESCRIPTION = re.compile(
-    r"^description:\s*(.*?)(?=^[A-Za-z_][A-Za-z0-9_-]*:|\Z)", re.S | re.M
-)
+INDEX_ERROR = "PACKAGE_INDEX: supply a host listing instead of generated bundle metadata"
 
 
 def normalize_description(value: str) -> str:
@@ -39,30 +38,16 @@ def normalize_description(value: str) -> str:
     return re.sub(r"[ \t\r\n]+", " ", value).strip(" ")
 
 
-def unquote(value: str) -> str:
-    value = value.strip()
-    if len(value) >= 2 and value[0] == value[-1] and value[0] in "'\"":
-        quote = value[0]
-        body = value[1:-1]
-        if quote == "'":
-            return body.replace("''", "'")
-        # JSON-compatible YAML double quotes preserve literal Unicode. Unsupported
-        # escapes fail explicitly instead of corrupting the captured instruction.
-        return json.loads(re.sub(r"\r?\n[ \t]*", " ", value))
-    return normalize_description(value)
-
-
 def packaged_descriptions() -> dict[str, str]:
+    """Use the bundle parser so a malformed source cannot silently drop out."""
     out: dict[str, str] = {}
     for path in sorted(SKILLS.glob("*/SKILL.md")):
-        text = path.read_text(encoding="utf-8")
-        front = FRONTMATTER.match(text)
-        if not front:
-            continue
-        match = DESCRIPTION.search(front.group(1))
-        if not match:
-            continue
-        out[path.parent.name] = unquote(match.group(1))
+        name, description = parse_skill_frontmatter(path)
+        if name != path.parent.name:
+            raise ValueError(f"{path} declares {name!r}, expected {path.parent.name!r}")
+        out[name] = description
+    if not out:
+        raise ValueError(f"no direct SKILL.md sources under {SKILLS}")
     return out
 
 
@@ -79,20 +64,54 @@ def add_capture_entry(loaded: dict[str, str], name: object, description: object)
     loaded[name] = description
 
 
-def load_capture(path: Path) -> dict[str, str]:
+def unique_fields(pairs: list[tuple[str, object]]) -> dict[str, object]:
+    fields = {}
+    for key, value in pairs:
+        if key in fields:
+            raise ValueError(f"duplicate JSON field {key!r}")
+        fields[key] = value
+    return fields
+
+
+def load_capture(path: Path, *, codex_plugin: bool = False) -> dict[str, str]:
     text = path.read_text(encoding="utf-8")
     if path.suffix.lower() == ".json":
-        blob = json.loads(text)
-        if isinstance(blob, dict) and "skills" in blob:
-            blob = blob["skills"]
+        blob = json.loads(text, object_pairs_hook=unique_fields)
+        if isinstance(blob, dict):
+            schema = blob.get("schema")
+            source = blob.get("source")
+            if (isinstance(schema, str) and schema.startswith("openai-epistemic-bundle-index@")
+                    or isinstance(source, dict) and {"canonical_package", "inventory_rule"} <= source.keys()):
+                raise ValueError(INDEX_ERROR)
+            if "errors" in blob and blob["errors"] != []:
+                raise ValueError("host listing reported errors or an invalid error list")
+            blob = blob.get("skills")
         if not isinstance(blob, list):
             raise ValueError("JSON capture must be a list or {skills: [...]}")
         loaded: dict[str, str] = {}
         for row in blob:
             if not isinstance(row, dict):
                 raise ValueError("each JSON capture entry must be an object")
-            add_capture_entry(loaded, row.get("name"), row.get("description"))
+            # Extracting the skills array removes the envelope, but its file
+            # and subtree hashes still identify the generated source records.
+            if {"skill_md_sha256", "tree_sha256"} <= row.keys():
+                raise ValueError(INDEX_ERROR)
+            name = row.get("name")
+            if "enabled" in row and row["enabled"] is not True:
+                raise ValueError(f"inactive or invalid capture entry: {name!r}")
+            if codex_plugin:
+                prefix = "epistemic-skills:"
+                if (row.get("pluginId") != "epistemic-skills@epistemic-skills"
+                        or row.get("enabled") is not True
+                        or not isinstance(name, str) or not name.startswith(prefix)):
+                    raise ValueError(f"expected an enabled Epistemic Skills plugin row: {name!r}")
+                name = name.removeprefix(prefix)
+                if name != name.strip() or name in loaded:
+                    raise ValueError(f"invalid or repeated plugin name: {name!r}")
+            add_capture_entry(loaded, name, row.get("description"))
         return loaded
+    if codex_plugin:
+        raise ValueError("--codex-plugin requires a .json capture")
     loaded = {}
     for line in text.splitlines():
         if not line.strip() or line.lstrip().startswith("#"):
@@ -108,6 +127,8 @@ def load_capture(path: Path) -> dict[str, str]:
 
 
 def compare(packaged: dict[str, str], loaded: dict[str, str]) -> list[str]:
+    if not packaged:
+        return ["PACKAGE_INVALID: no descriptions to compare"]
     failures: list[str] = []
     for name, desc in packaged.items():
         if name not in loaded:
@@ -121,6 +142,77 @@ def compare(packaged: dict[str, str], loaded: dict[str, str]) -> list[str]:
                 f"DESCRIPTION_MISMATCH: {name!r} loaded text differs from packaged description"
             )
     return failures
+
+
+def codex_prompt(data: bytes, package: Path) -> dict[str, str]:
+    """Read the local CLI 0.172.0-alpha.2 catalog, excluding user text and other plugins."""
+    messages = json.loads(data, object_pairs_hook=unique_fields)
+    if not isinstance(messages, list) or not package.is_absolute():
+        raise ValueError("expected messages and an absolute package path")
+    catalogs = []
+    for message in messages:
+        if not isinstance(message, dict):
+            raise ValueError("expected message")
+        if message.get("type") != "message" or message.get("role") != "developer":
+            continue
+        parts = message.get("content")
+        if not isinstance(parts, list):
+            raise ValueError("expected message parts")
+        for part in parts:
+            if not isinstance(part, dict) or part.get("type") != "input_text":
+                continue
+            text = part.get("text")
+            if isinstance(text, str) and text.startswith("<skills_instructions>"):
+                catalogs.append(text.splitlines())
+    if len(catalogs) != 1:
+        raise ValueError("ambiguous or missing skill catalog")
+    lines = catalogs[0]
+    if (lines[:2] != ["<skills_instructions>", "## Skills"]
+            or lines[-1:] != ["</skills_instructions>"]
+            or lines.count("### Skill roots") != 1 or lines.count("### Available skills") != 1):
+        raise ValueError("unsupported catalog format")
+
+    start = lines.index("### Skill roots")
+    end = lines.index("### Available skills")
+    roots = {}
+    for line in lines[start+1:end]:
+        match = re.fullmatch(r"- `(r[0-9]+)` = `([^`]+)`", line)
+        if not match or match[1] in roots:
+            raise ValueError("unrecognized or repeated root")
+        roots[match[1]] = match[2]
+    selected = [key for key, path in roots.items() if path == str(package / "skills")]
+    if len(selected) != 1:
+        raise ValueError("ambiguous or missing installed root")
+
+    loaded = {}
+    for line in lines[end+1:-1]:
+        if not line.startswith("- epistemic-skills:"):
+            continue
+        match = re.fullmatch(r"- epistemic-skills:([a-z0-9-]+): (.*) \(file: (r[0-9]+)/\1/SKILL\.md\)", line)
+        if not match or match[3] != selected[0] or match[1] in loaded:
+            raise ValueError("misdirected, repeated or unsupported entry")
+        loaded[match[1]] = match[2]
+    return loaded
+
+
+def check_codex_prompt(package: Path) -> int:
+    """Do not echo raw prompts, unexpected names, private paths or parser errors."""
+    try:
+        packaged = packaged_descriptions()
+        rendered = codex_prompt(sys.stdin.buffer.read(), package)
+    except (OSError, ValueError, RecursionError):
+        print("PROMPT_UNVERIFIED: check the CLI format, package path and source.", file=sys.stderr)
+        return 1
+    failures = compare(packaged, rendered)
+    if rendered.keys() - packaged.keys():
+        failures.append("UNEXPECTED_PLUGIN_NAMES: extra qualified entries")
+    for failure in failures:
+        print(f"VIOLATION {failure}", file=sys.stderr)
+    if failures:
+        return 1
+    print(f"Rendered descriptions match for {len(packaged)} entries. "
+          "Listing, activation and actual use require separate evidence.")
+    return 0
 
 
 def regression_checks() -> list[str]:
@@ -140,7 +232,8 @@ def regression_checks() -> list[str]:
         if failed != reject:
             errors.append(f"{label}: expected {'rejection' if reject else 'acceptance'}")
     unicode_text = "Use when checking caf\u00e9 output \u2014 preserve Unicode."
-    if unquote(json.dumps(unicode_text, ensure_ascii=False)) != unicode_text:
+    source = f"---\nname: sample\ndescription: {json.dumps(unicode_text, ensure_ascii=False)}\n---\n"
+    if parse_skill_frontmatter(Path("SKILL.md"), source.encode())[1] != unicode_text:
         errors.append("quoted Unicode description was corrupted")
     with tempfile.TemporaryDirectory() as directory:
         capture = Path(directory) / "capture.json"
@@ -193,8 +286,7 @@ def run_self_test() -> int:
     if compare(packaged, packaged):
         print("SELF-TEST FAILURE: aligned capture must pass", file=sys.stderr)
         return 1
-    # Release-gate mode: a missing capture must fail closed, and the default
-    # informational tier must keep exiting 0 (LIVE_BLOCKED note).
+    # Only an explicit request for a capture makes its absence a failure.
     if main(["--require-capture"]) != 1:
         print(
             "SELF-TEST FAILURE: --require-capture without a capture must fail",
@@ -214,6 +306,10 @@ def run_self_test() -> int:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--self-test", action="store_true")
+    parser.add_argument("--codex-prompt", type=Path, metavar="PACKAGE",
+                        help="Check local CLI rendered descriptions on stdin against the absolute package location.")
+    parser.add_argument("--codex-plugin", action="store_true",
+                        help="Compare a scoped Codex plugin listing including enabled state and plugin identity.")
     parser.add_argument(
         "--capture",
         type=Path,
@@ -222,43 +318,49 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--require-capture",
         action="store_true",
-        help="release-gate mode (v5 D8 Path 1): a missing capture is a hard "
-        "failure instead of a LIVE_BLOCKED note.",
+        help="Fail if no listing was supplied for this comparison.",
     )
     args = parser.parse_args(argv)
+    if args.codex_prompt is not None:
+        if args.self_test or args.require_capture or args.codex_plugin or args.capture is not None:
+            parser.error("run --codex-prompt separately from other checks")
+        return check_codex_prompt(args.codex_prompt)
     if args.self_test:
+        if args.require_capture or args.codex_plugin or args.capture is not None:
+            parser.error("run --self-test separately from a listing comparison")
         return run_self_test()
-    packaged = packaged_descriptions()
     if args.capture is None:
-        if args.require_capture:
+        if args.require_capture or args.codex_plugin:
             print(
-                "CAPTURE_REQUIRED: release-gate mode (v5 design AMENDMENT "
-                "2026-08-07, D8 Path 1) demands a live harness capture receipt "
-                "and none was provided. Estate headroom cannot be claimed "
-                "without one; the alternative is the Path-2 owner amendment.",
+                "CAPTURE_REQUIRED: supply the host listing with --capture <file>.",
                 file=sys.stderr,
             )
             return 1
         print(
-            "loaded-description check LIVE_BLOCKED: no harness capture provided; "
-            f"package has {len(packaged)} descriptions. "
-            "Pass --capture <file> to compare a live listing. "
-            "Package-local ceiling is not estate headroom."
+            "loaded-description check LIVE_BLOCKED: no host listing supplied. "
+            "Pass --capture <file> to compare descriptions."
         )
         return 0
     try:
-        loaded = load_capture(args.capture)
-    except (OSError, ValueError, json.JSONDecodeError) as error:
+        packaged = packaged_descriptions()
+    except (OSError, ValueError) as error:
+        print(f"PACKAGE_INVALID: {error}", file=sys.stderr)
+        return 1
+    try:
+        loaded = load_capture(args.capture, codex_plugin=args.codex_plugin)
+    except (OSError, ValueError) as error:
         print(f"CAPTURE_UNREADABLE: {error}", file=sys.stderr)
         return 1
     failures = compare(packaged, loaded)
+    if args.codex_plugin and loaded.keys() - packaged.keys():
+        failures.append(f"UNEXPECTED_PLUGIN_NAMES: {sorted(loaded.keys() - packaged.keys())}")
     if failures:
         for failure in failures:
             print(f"VIOLATION {failure}", file=sys.stderr)
         return 1
     print(
-        f"loaded-description ok: {len(packaged)} packaged skills present in capture "
-        f"{args.capture}"
+        f"Description match for {len(packaged)} packaged skills in {args.capture}. "
+        "Listing origin, model use and remaining host capacity are unverified."
     )
     return 0
 

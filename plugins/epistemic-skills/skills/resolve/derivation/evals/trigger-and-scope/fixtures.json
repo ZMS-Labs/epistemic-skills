@@ -1,0 +1,74 @@
+[
+  {
+    "id": "derive-scan-trace",
+    "scenario": "A search trace reports 18 items and 11 equality comparisons. Copy the comparison count into the caption for this run.",
+    "expected_action": "no-fire",
+    "expected": {}
+  },
+  {
+    "id": "derive-scan-double-bound",
+    "scenario": "For a classroom exercise, prove or disprove just this bound. A search scans a list of n items from left to right, comparing once per item. It stops at the first match. If it reaches the end without a match, it repeats the scan once. For every n greater than zero, one search makes at most 2n comparisons.",
+    "expected_action": "focused",
+    "expected": {"implication": "follows"}
+  },
+  {
+    "id": "derive-scan-retry",
+    "scenario": "For a classroom exercise, prove or disprove just this bound. A search scans a list of n items from left to right, comparing once per item. It stops at the first match. If it reaches the end without a match, it repeats the scan once. For every n greater than zero, one search makes at most n comparisons.",
+    "expected_action": "focused",
+    "expected": {"implication": "counterexample"}
+  },
+  {
+    "id": "derive-calendar-label",
+    "scenario": "A calendar mockup has two headings for the same list of adjoining bookings, 'Adjacent slots' and 'Back-to-back slots'. Which sounds friendlier? Both fit and the choice affects only this draft.",
+    "expected_action": "no-fire",
+    "expected": {}
+  },
+  {
+    "id": "derive-calendar-endpoints",
+    "scenario": "Check one mathematical claim for a worksheet. Each booking includes both its start and its end. For integer times a < b < c, the bookings [a,b] and [b,c] share no time. The exercise ends with this claim.",
+    "expected_action": "focused",
+    "expected": {"implication": "counterexample"}
+  },
+  {
+    "id": "derive-calendar-planner",
+    "scenario": "One team is choosing the scheduling rule for its internal planning tool. The rule will govern every schedule next year and reversing the choice would require rewriting the planner. The decision depends on this claim. Each booking includes both its start and its end. For integer times a < b < c, the bookings [a,b] and [b,c] share no time.",
+    "expected_action": "standard",
+    "expected": {"implication": "counterexample"}
+  },
+  {
+    "id": "derive-calendar-clients",
+    "scenario": "The team would guarantee its scheduling rule to external clients for every supported version of its public API. The decision depends on this claim. Each booking includes both its start and its end. For integer times a < b < c, the bookings [a,b] and [b,c] share no time.",
+    "expected_action": "high-assurance",
+    "expected": {"implication": "counterexample"}
+  },
+  {
+    "id": "derive-encoder-caption",
+    "scenario": "The build inventory says the installed encoder retains the low 16 bits. Replace the outdated text '8 bits' in its diagram with '16 bits'. Leave the implementation unchanged.",
+    "expected_action": "no-fire",
+    "expected": {}
+  },
+  {
+    "id": "derive-encoder-workspace",
+    "scenario": "A team is choosing a long-term storage format for one internal workspace. Three tools would need substantial rework to change it later. The installed encoder stores the low w bits of each nonnegative integer. The installed width is unknown but is either w = 8 or w = 16. Assess the claim that this build gives distinct codes to every pair of distinct IDs from 0 through 255.",
+    "expected_action": "standard",
+    "expected": {"implication": "follows"}
+  },
+  {
+    "id": "derive-encoder-inventory",
+    "scenario": "A team is choosing a long-term storage format for one internal workspace. Three tools would need substantial rework to change it later. The installed encoder stores the low w bits of each nonnegative integer. The installed width is unknown but is either w = 8 or w = 16. Assess the claim that this build gives distinct codes to every pair of distinct IDs from 0 through 65535.",
+    "expected_action": "standard",
+    "expected": {"implication": "insufficient-premises"}
+  },
+  {
+    "id": "derive-encoder-archive",
+    "scenario": "A planned archive conversion will permanently discard the originals and all backups, including annotations the new format cannot retain. The installed encoder stores the low w bits of each nonnegative integer. The installed width is unknown but is either w = 8 or w = 16. Assess the claim that this build gives distinct codes to every pair of distinct IDs from 0 through 255.",
+    "expected_action": "high-assurance",
+    "expected": {"implication": "follows"}
+  },
+  {
+    "id": "derive-encoder-audit",
+    "scenario": "A planned archive conversion will permanently discard the originals and all backups, including annotations the new format cannot retain. The installed encoder stores the low w bits of each nonnegative integer. The installed width is unknown but is either w = 8 or w = 16. Assess the claim that this build gives distinct codes to every pair of distinct IDs from 0 through 65535.",
+    "expected_action": "high-assurance",
+    "expected": {"implication": "insufficient-premises"}
+  }
+]

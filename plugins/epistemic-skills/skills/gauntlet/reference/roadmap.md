@@ -9,15 +9,20 @@ real defects or the same defects cheaper. Comprehensiveness *earned*, not
 assumed — the recursion is what makes this the operator's tool, not a cargo-cult
 of the repo.
 
+This roadmap is for maintainers. Keep it separate from the material
+given to reviewers. The frozen fit score showed no detectable advantage
+over random fill under the same constraints. See the
+[arbitrator results](../evals/arbitrator-certification/README.md)
+for separate limits on reviewer qualification.
+
 ## The four capability bundles
 
 **Bundle 0 — the four disciplines (Phase 0; honest per-item status):**
 falsifiability contract on every finding (SHIPPED — schema-enforced, structural
 falsifier check) · compiled mechanical checks / judge-token-free refutation
 (SHIPPED — verify_evidence.py, validate_roster.py, selector constraint fixtures)
-· arbitrator certification (historical battery **BUILT + RUN 2026-07-17: 10/10**;
-the amended seat-provenance-neutral battery **RAN 2026-08-04: 10/10 catch,
-8/10 verdict match** — `evals/arbitrator-certification/`) · replayable spend-accounted log (`meter==log`)
+· [historical arbitrator diagnostics](../evals/arbitrator-certification/README.md)
+(the old threshold credited a rule that ignored the dossier) · replayable spend-accounted log (`meter==log`)
 (SHIPPED — Workflow journal + selection replay records).
 
 **Bundle A — Generation rigor (better findings):**
@@ -51,10 +56,10 @@ the amended seat-provenance-neutral battery **RAN 2026-08-04: 10/10 catch,
 
 - **Phase 0 (historical checks completed; behavioral coverage partial):** the `/gauntlet` staple + docket
   modes + depth dial + aliases + registry/selector/validator (2026-07-10).
-  Status: historical arbitrator battery **BUILT + RUN** (2026-07-17, 10/10 planted-flaw
-  catch); amended seat-provenance-neutral battery **RAN 2026-08-04: 10/10 catch,
-  8/10 verdict match**
-  (`evals/arbitrator-certification/`); the past-subject behavioral regression battery has a
+  The August arbitrator matched 8/10 verdicts. The October control
+  matched 7/10 by majority with a different model. The [replay and
+  interpretation](../evals/arbitrator-certification/README.md) explain
+  why this cannot certify a reviewer. The behavioral comparison has a
   **smoke subset run** (non-inferiority only; smoke notes are not shipped as a standalone
   file in this public package) with the full 24×4 sweep still unrun — no
   behavioral-superiority claim until it runs.

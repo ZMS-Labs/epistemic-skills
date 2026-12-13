@@ -4,7 +4,10 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
+import re
 import sys
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -109,6 +112,19 @@ def _error(errors: list[str], code: str, detail: str) -> None:
 
 def _is_non_empty_string(value: Any) -> bool:
     return isinstance(value, str) and bool(value.strip())
+
+
+def _instant(value: Any) -> datetime | None:
+    """Only explicit, comparable timestamps. Never guess a condition or local zone."""
+    if not isinstance(value, str) or not re.fullmatch(
+        r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}"
+        r"(?:\.[0-9]{1,6})?(?:Z|[+-][0-9]{2}:[0-5][0-9])", value
+    ):
+        return None
+    try:
+        return datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError:
+        return None
 
 
 def _require_object(
@@ -232,7 +248,8 @@ def _failure_complete(failure: dict[str, Any] | None) -> bool:
     if failure is None:
         return False
     return (
-        failure.get("kind") in FAILURE_KINDS
+        isinstance(failure.get("kind"), str)
+        and failure["kind"] in FAILURE_KINDS
         and _is_non_empty_string(failure.get("detail"))
         and _is_non_empty_string(failure.get("observed_at"))
         and _is_non_empty_string(failure.get("receipt_ref"))
@@ -263,7 +280,8 @@ def _external_identity_complete(observer: dict[str, Any] | None) -> bool:
     if observer is None:
         return False
     return (
-        observer.get("substrate_kind") in SUBSTRATE_KINDS
+        isinstance(observer.get("substrate_kind"), str)
+        and observer["substrate_kind"] in SUBSTRATE_KINDS
         and _is_non_empty_string(observer.get("substrate"))
         and _is_non_empty_string(observer.get("mechanism_ref"))
     )
@@ -321,11 +339,13 @@ def validate_record(record: dict[str, Any]) -> list[str]:
             if not _is_non_empty_string(bound.get(field)):
                 _error(errors, "MISSING_FIELD", f"bound.{field} must be a non-empty string")
         direction = bound.get("direction")
-        if direction not in DIRECTIONS:
+        if not isinstance(direction, str) or direction not in DIRECTIONS:
             _error(errors, "INVALID_DIRECTION", f"bound.direction must be one of {sorted(DIRECTIONS)}")
         threshold = bound.get("threshold")
-        if threshold is None or isinstance(threshold, (list, dict)):
-            _error(errors, "INVALID_TYPE", "bound.threshold must be a scalar value")
+        if not isinstance(threshold, (str, int, float)) or (
+            isinstance(threshold, float) and not math.isfinite(threshold)
+        ):
+            _error(errors, "INVALID_TYPE", "bound.threshold must be a finite JSON scalar")
 
     failure_modes = _require_string_list(probe, "failure_modes", "probe", errors)
     if probe is not None:
@@ -432,6 +452,9 @@ def validate_record(record: dict[str, Any]) -> list[str]:
     reprove_after = record.get("reprove_after")
     if reprove_after is not None and not isinstance(reprove_after, str):
         _error(errors, "INVALID_TYPE", "reprove_after must be a string or null")
+    start, end = _instant(received_at), _instant(reprove_after)
+    if start is not None and end is not None and start >= end:
+        _error(errors, "EMPTY_PROOF_WINDOW", "reprove_after must follow proof.received_at")
 
     for path, value in (
         ("destination.reachability_receipt_ref", destination_receipt),
@@ -456,7 +479,7 @@ def validate_record(record: dict[str, Any]) -> list[str]:
             )
 
     state = record.get("state")
-    if state not in STATES:
+    if not isinstance(state, str) or state not in STATES:
         _error(errors, "INVALID_STATE", f"state must be one of {sorted(STATES)}")
         return errors
 
@@ -464,7 +487,7 @@ def validate_record(record: dict[str, Any]) -> list[str]:
     if state == "BLOCKED":
         if block_reason is None:
             _error(errors, "BLOCK_REASON_REQUIRED", "BLOCKED requires block_reason")
-        elif block_reason not in BLOCK_REASONS:
+        elif not isinstance(block_reason, str) or block_reason not in BLOCK_REASONS:
             _error(
                 errors,
                 "INVALID_BLOCK_REASON",
@@ -740,31 +763,57 @@ def validate_record(record: dict[str, Any]) -> list[str]:
     return errors
 
 
-def verify_path(path: Path) -> list[str]:
+def _unique_fields(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    obj = dict(pairs)
+    if len(obj) != len(pairs):
+        raise ValueError("duplicate JSON field")
+    return obj
+
+
+def verify_path(path: Path, *, as_of: str | None = None) -> list[str]:
     try:
-        record = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError) as error:
+        record = json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=_unique_fields)
+    except (OSError, ValueError, RecursionError) as error:
         return [f"UNREADABLE_OR_INVALID_JSON: {error}"]
     if not isinstance(record, dict):
         return ["RECORD_MUST_BE_OBJECT: root must be an object"]
     record.pop("_expected", None)
-    return validate_record(record)
+    errors = validate_record(record)
+    if errors or as_of is None:
+        return errors
+    if record["state"] != "PROVEN":
+        return [f"NOT_PROVEN: recorded state is {record['state']}"]
+    instant = _instant(as_of)
+    start = _instant(record["proof"]["received_at"])
+    end = _instant(record["reprove_after"])
+    if instant is None or start is None or end is None:
+        return ["UNASSESSED: supply explicit timestamps with offsets or review conditions manually"]
+    if not start <= instant < end:
+        return ["OUTSIDE_WINDOW: need proof.received_at <= as-of < reprove_after"]
+    return []
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Validate watch-commission@1 records")
+    parser = argparse.ArgumentParser(
+        description="Check watch-commission@1 records offline. No receipts or live state are verified.")
+    parser.add_argument("--as-of", metavar="INSTANT",
+                        help="also require PROVEN and a time inside its dated proof window "
+                             "(e.g. 2026-08-10T12:00:00Z). Conditions need separate review.")
     parser.add_argument("paths", nargs="+", type=Path)
     args = parser.parse_args(argv)
 
     failed = False
     for path in args.paths:
-        errors = verify_path(path)
+        errors = verify_path(path, as_of=args.as_of)
         if errors:
             failed = True
             for error in errors:
-                print(f"INVALID {path} {error}", file=sys.stderr)
+                status = ("NO_WINDOW_MATCH" if error.startswith(
+                    ("NOT_PROVEN:", "UNASSESSED:", "OUTSIDE_WINDOW:")) else "INVALID")
+                print(f"{status} {path} {error}", file=sys.stderr)
         else:
-            print(f"VALID {path}")
+            status = "WITHIN_WINDOW" if args.as_of is not None else "VALID"
+            print(f"{status} {path}")
     return 1 if failed else 0
 
 

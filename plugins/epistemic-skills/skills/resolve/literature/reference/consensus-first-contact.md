@@ -11,18 +11,18 @@ discovery with study-design filters and optional research-agent synthesis. The u
 of evidence is the **paper**, and retrieved content needs an explicit local
 evidence record. Threads can persist in the provider account; that does not prove a local artifact or library deposit.
 
-For current tool selection and Threads constraints, read
-[`consensus-threads.md`](consensus-threads.md). The older ZCode profile is
-historical host evidence, not the current cross-host inventory.
+Before calls, follow [the operating contract](consensus-threads.md) for
+tool selection, capacity and spending limits. The older ZCode profile
+records one host. Check access and the coverage actually returned
+separately. A successful call cannot establish access to unseen full text.
 
 ## Access modes (negotiate every run)
 
 Prefer, in order:
 
-1. **Consensus MCP** (if the harness registers one) — inspect the live tool
-   schema every run; record what variants exist (search-only? fetch?
-   filters?) and any server-shipped usage instructions (those bind on this
-   connector as harness configuration, not tool output).
+1. **Consensus MCP** (if the harness registers one) — inspect the needed
+   schemas and connector instructions. Reuse current session observations
+   until host, access or schema changes.
 2. **Operator-mediated web UI** — the agent emits queries, the operator runs
    them and returns results. Label the run `operator-mediated`; record the
    loss of programmatic filters/counts as a coverage limit.
@@ -34,7 +34,7 @@ LOCAL.md does not show.
 
 | Condition | Stamp |
 |---|---|
-| No MCP / connector available | `consensus: UNAVAILABLE` — run Scite-led discovery, labeled |
+| No MCP / connector available | `consensus: UNAVAILABLE` — label any authorized alternative actually used |
 | Operator-mediated only | `consensus: operator-mediated` |
 | Study-design filters absent from live schema | coverage limit in the synthesis — say so |
 
@@ -44,6 +44,7 @@ On first contact, inspect the needed live schemas and record their date,
 parameters and connector instructions. Only run a capacity-checked probe when
 an actual research task requires and authorizes it. Record any observed
 response shape, filters, auth and rate-limit behavior separately from schema
-observations. Update `consensus-profile.md` through the canonical repository
-workflow, preserving dated historical observations and the "re-check live"
-header. Publication and deployment require separate authority.
+observations. Only authorized repository maintenance may update
+`consensus-profile.md`. Preserve its dated observations and the "re-check
+live" header. Commit, push, publication and deployment each require
+authority covering that action.

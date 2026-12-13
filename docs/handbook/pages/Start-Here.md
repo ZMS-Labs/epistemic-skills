@@ -1,12 +1,24 @@
-> **Applies to:** epistemic-skills v7.3.0.
+> **Applies to:** epistemic-skills v8.0.0.
 
 # Start with a real task
 
-You do not need to memorize the catalog or run the suite in order. Install the suite, then pick a real task whose result you can check yourself and ask for the outcome you want.
+You do not need to memorize the catalog or run the suite in order. Pick a task whose outcome you can observe. If you're exploring the 8.0 source, try the example first.
+
+### Try a local repair
+
+From the repository root, use Python 3.12 to run a practice exercise. It needs no agent account or plugin installation.
+
+```sh
+python plugins/epistemic-skills/examples/landing/demo.py --practice
+```
+
+The example catalog should contain an apple and a pear after a restart. Decide what you can say after each observation. Which file did the catalog actually read? What did the next restart change? You can omit `--practice` to see the whole sequence at once. The exercise uses temporary files.
+
+Try `--scope` instead to see what happens when the user authorizes diagnosis, pauses the summary and reserves the decision to repair. Predict which instruction will put the pear back in the catalog.
 
 ### 1. Install it and load the usage guide
 
-Follow the [install steps in the README](https://github.com/ZMS-Labs/epistemic-skills/blob/v7.3.0/README.md#installation-and-compatibility). [Installation and Harness Compatibility](Installation-and-Harness-Compatibility.md) shows what has been checked for each tool.
+Use the [installation guide](../../INSTALLATION.md) to choose a published version or a local trial. [Installation and Harness Compatibility](Installation-and-Harness-Compatibility.md) shows what has been checked for each tool.
 
 Then ask your agent to load `epistemic`, the suite's usage guide. If your agent can't find the skill on its own, ask it to read the installed `SKILL.md` file for `epistemic` directly. Each tool calls skills a little differently, so there is no single slash command that works everywhere. Once the guide is loaded, the agent doesn't need to keep announcing it.
 
