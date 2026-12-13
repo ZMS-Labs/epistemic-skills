@@ -1,12 +1,30 @@
-> **Applies to:** epistemic-skills v7.3.0.
+> **Applies to:** epistemic-skills v8.0.0.
 
 # Outsource
 
 **Make an external handoff understandable without the original chat.**
 
-Outsource packages work in a durable repository record at an immutable reference. It includes the current state, evidence, constraints, allowed actions, and the required return format. The short prompt is a pointer to that complete packet.
+Outsource points the recipient to a complete packet at a specific
+GitHub commit. Link existing evidence and instructions wherever the
+recipient can use them. Keep the first message short.
 
-The skill has two modes, picked by what you actually asked for. **Delegate** sends a bounded assignment out and brings a checked result back; you keep owning the outcome. **Transfer** hands the work itself over: every open item, standing duty, and grant of authority is inventoried, the receiver reads the inventory back and accepts it on the record, and the giver divests — stops the watchers, hands over the keys, leaves the loops — before calling the handover done. A transfer is closed by that acceptance and divestiture, not by verified work product, because the giver can no longer verify work it no longer owns.
+**Delegate** sends a bounded assignment out. You keep owning the outcome.
+If a reviewer reports passing tests, first match the work ID and the commit
+you sent. Check the actual results against the current requirements. You can
+close a verified review while integration still awaits permission.
+The packet can record a question when the next step depends on an answer.
+
+**Transfer** hands over responsibility. List every open item, standing duty
+and grant of authority. The sender must verify the receiver's agreement
+and record the decision where both parties can see it. The sender still
+has to account for every exit duty. For example, a new person might
+already receive alerts while the sender still handles review requests.
+
+**Which offer did they accept?** Imagine withdrawing an offer, then
+offering the same schedule to the same person. A delayed yes to the
+first offer leaves the second open. Use a fresh packet commit for the
+new offer and get agreement to it. If a message went missing, check
+the shared decision and any work already done before retrying.
 
 **Use it when:** An external worker or reviewer must operate independently of the originating conversation, a returned relay needs to be recorded and checked, or responsibility for a body of work is genuinely moving to another agent.
 
@@ -22,6 +40,6 @@ The skill has two modes, picked by what you actually asked for. **Delegate** sen
 
 **Boundary:** A local packet is not ready until it is committed, published within authority, and reachable to the intended target. Handoff preparation does not itself perform or certify the outsourced work, and an accepted transfer certifies the handover, not the receiver's future stewardship.
 
-[Decision Ledger](Skill-Decision-Ledger.md) supports continuity; [Manifest](Skill-Manifest.md) adds a mission contract when that tier is actually needed — consequential work should sit in one before it is transferred anywhere.
+[Decision Ledger](Skill-Decision-Ledger.md) supports continuity; [Manifest](Skill-Manifest.md) preserves the obligations of a custodied mission. An accepted handoff alone cannot reassign a mission or close it.
 
-[Read the canonical v7.3.0 method](https://github.com/ZMS-Labs/epistemic-skills/blob/v7.3.0/plugins/epistemic-skills/skills/outsource/SKILL.md) · [All methods](Skill-Catalog.md)
+[Read the canonical method](../../../plugins/epistemic-skills/skills/outsource/SKILL.md) · [All methods](Skill-Catalog.md)

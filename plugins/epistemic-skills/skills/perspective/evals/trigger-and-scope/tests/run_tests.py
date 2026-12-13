@@ -35,7 +35,7 @@ def main() -> int:
     spec = importlib.util.spec_from_file_location("perspective_scope", score_path)
     scorer = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(scorer)
-    fixtures = json.loads((ROOT / "fixtures.json").read_text(encoding="utf-8"))
+    fixtures = scorer.parse_responses((ROOT / "fixtures.json").read_text(encoding="utf-8"))
     require([f["id"] for f in fixtures] == FIXTURE_IDS, "perspective fixture inventory drifted")
     require(len({f["id"] for f in fixtures}) == len(fixtures), "fixture ids not unique")
     require(all(f["expected_action"] in scorer.ACTIONS for f in fixtures), "fixture expected_action outside the action vocabulary")
@@ -125,6 +125,64 @@ def main() -> int:
     extra_report = scorer.score(fixtures, extra_rows)
     require(not extra_report["pass"], "an extra response with an unknown id unexpectedly passed")
     require(any("response id not in fixtures" in failure for failure in extra_report["failures"]), extra_report["failures"])
+    # A malformed assertion cannot erase the other twelve results.
+    good = json.loads((ROOT / "examples" / "balanced.json").read_bytes())
+    i = next(i for i, row in enumerate(good) if row["action"] != "no-fire")
+    field = "lens"
+    for bad in ({field: "\u200b"}, {field: "..."}, {"approval": "GO"}, {"implementation": None}):
+        changed = list(good)
+        changed[i] = dict(good[i], **bad)
+        rejected = scorer.score(fixtures, changed)
+        require(len(rejected["failures"]) == 1 and rejected["failures"][0].startswith(good[i]["id"] + ":"),
+                (bad, rejected))
+        require(rejected["actions"] == balanced["actions"], rejected)
+    raw = json.dumps(good).replace(f'"{field}":', f'"{field}": "contradiction", "{field}":', 1)
+    duplicate = scorer.score(fixtures, scorer.parse_responses(raw))
+    require(duplicate["failures"] == [good[i]["id"] + ": duplicate JSON field"], duplicate)
+    for invalid in ([], fixtures + fixtures[:1], [dict(fixtures[0], id=[])]):
+        try:
+            scorer.score(invalid, good)
+        except ValueError:
+            continue
+        raise AssertionError("invalid fixture inventory received a verdict")
+
+    # Exercise every permitted answer, including legitimate shape-only cases.
+    pins = {
+        "metric-fitness-lens-fires": "adjustment",
+        "evidence-unavailable-limit-fires": "remaining-uncertainty",
+        "no-material-finding-fires": "no-material-finding",
+    }
+    limits = {c["id"]: (c.get("min_lenses"), c.get("max_lenses")) for c in fixtures
+              if "min_lenses" in c or "max_lenses" in c}
+    require(limits == {"several-lenses-bounded-no-adjudication": (2, None),
+                       "reversibility-single-lens-fires": (1, 1)}, "lens bounds changed")
+    require({c["id"]: c["expected_finding"] for c in fixtures if "expected_finding" in c} == pins,
+            "reviewed finding expectations changed")
+    for case in fixtures:
+        key = case["id"]
+        require(scorer.words(case.get("scenario")), f"missing scenario for {key}")
+        if case["expected_action"] != "no-fire":
+            for value in scorer.FINDINGS:
+                reply = dict(by_row[key], finding=value)
+                result = scorer.score([case], [reply])
+                require(result["pass"] == (key not in pins or pins[key] == value), (key, value, result))
+
+    # v8 synthetic controls are separate from the frozen epoch inventory.
+    cases = scorer.parse_responses((ROOT / "v8-cases.json").read_text(encoding="utf-8"))
+    require(sorted(case["fixture"]["id"] for case in cases) == sorted([
+        "v8-sessions-gap", "v8-sessions-inflated", "v8-sessions-checked",
+        "v8-restore-review", "v8-restore-intact", "v8-restore-note",
+    ]), "v8 control inventory drifted")
+    for case in cases:
+        fixture, row = case["fixture"], case["response"]
+        require(not case.duplicate and scorer.words(fixture.get("scenario")), fixture["id"])
+        report = scorer.score([fixture], [row])
+        require(report["pass"], report["failures"])
+        require(case["reject_mutations"], fixture["id"])
+        for mutation in case["reject_mutations"]:
+            report = scorer.score([fixture], [dict(row, **mutation)])
+            require(not report["pass"], f"{fixture['id']}: mutation passed: {mutation}")
+
     print("perspective trigger-and-scope: PASS")
     return 0
 

@@ -90,6 +90,80 @@ def test_resume_detects_drift_exit_3() -> None:
         check("resume-clean-empty-stdout", r.stdout.strip() == "")
 
 
+def test_retire_absent_artifact_via_cli() -> None:
+    """A rename needs neither a placeholder file nor a lost-receipt claim."""
+    with tempfile.TemporaryDirectory() as td:
+        ws = Path(td)
+        flags = ("--workspace", str(ws), "--actor", "agent:worker")
+        open_cli(ws, "m-rename", "Move an obsolete module.")
+        run("approve", *flags)
+        run("effect", *flags, "--path", "src/old.py", "--content", "old",
+            "--request-id", "req-old")
+        (ws / "src/old.py").unlink()
+        run("effect", *flags, "--path", "src/new.py", "--content", "new",
+            "--request-id", "req-new")
+        check("rename-resume-drift", run("resume", *flags).returncode == 3)
+        retire = ("retire-artifact", *flags, "--path", "src/old.py")
+        r = run(*retire, "--request-id", "req-new", "--reason", "moved")
+        check("rename-mismatched-id-refused",
+              r.returncode == 2 and "CustodyError" in r.stderr)
+        reason = "Moved to src/new.py.\nSee the migration plan."
+        (ws / "why.txt").write_text(reason, encoding="utf-8", newline="")
+        r = run(*retire, "--request-id", "req-old", "--reason-file",
+                str(ws / "why.txt"))
+        check("rename-retirement-revision", r.returncode == 0 and r.stdout.strip() == "6")
+        if r.returncode:
+            print(r.stderr)
+            return
+        check("rename-no-file-restored", not (ws / "src/old.py").exists())
+        r = run("resume", *flags)
+        check("rename-resume-absent-clean",
+              r.returncode == 0 and not r.stdout and "src/old.py" in r.stderr)
+        r = run("status", *flags, "--brief")
+        rows = json.loads(r.stdout)["artifact_retirements"]
+        check("rename-reason-and-provenance", rows == [{
+            "request_id": "req-old", "artifact_path": "src/old.py",
+            "reason": reason, "actor": "agent:worker", "revision": 6}])
+        r = run("audit", *flags)
+        check("rename-audit-visible-and-stable",
+              r.returncode == 0 and "req-old" in r.stderr
+              and json.loads(r.stdout)["record"] == "continuity-report@1")
+        old = ws / "src/old.py"
+        old.write_bytes(b"old")
+        check("rename-return-is-drift", run("resume", *flags).returncode == 3)
+        old.unlink()
+        r = run("resume", *flags)
+        st = json.loads(run("status", *flags).stdout)
+        check("rename-absence-restored",
+              r.returncode == 0 and st["status"] == "active"
+              and st["state"]["unresolved_verdicts"] == []
+              and "retired path absent again" in st["state"]["notes"][-1])
+        run("begin-verification", *flags)
+        r = run("accept", "--workspace", str(ws), "--actor", "agent:reviewer",
+                "--verdict", "PASS", "--acceptor", "agent:reviewer",
+                "--tier", "declared-role-separation", "--reason", "Move checked.")
+        check("rename-acceptance", r.returncode == 0)
+
+
+def test_filename_resembling_sibling_discharge_is_drift() -> None:
+    if sys.platform == "win32":
+        return  # ':' is not portable in filenames
+    with tempfile.TemporaryDirectory() as td:
+        ws = Path(td)
+        flags = ("--workspace", str(ws), "--actor", "agent:worker")
+        rel = "SIBLING-DISCHARGED:x"
+        open_cli(ws, "m-names", "Retire a legal POSIX filename.")
+        run("approve", *flags)
+        run("effect", *flags, "--path", rel, "--content", "old", "--request-id", "req")
+        (ws / rel).unlink()
+        check("filename-drift-exit-3", run("resume", *flags).returncode == 3)
+        run("retire-artifact", *flags, "--path", rel, "--request-id", "req",
+            "--reason", "Obsolete")
+        (ws / rel).write_bytes(b"old")
+        r = run("resume", *flags)
+        check("filename-reappearance-exit-3", r.returncode == 3 and rel in r.stdout)
+
+
 def test_accept_self_cert_refused_exit_2() -> None:
     with tempfile.TemporaryDirectory() as td:
         ws = Path(td)
@@ -108,6 +182,201 @@ def test_accept_self_cert_refused_exit_2() -> None:
         r = run("status", "--workspace", str(ws), "--actor", "agent:worker")
         st = json.loads(r.stdout)
         check("accept-self-cert-no-completion", st["status"] == "verifying")
+
+
+def test_effect_distinguishes_refusal_from_interruption() -> None:
+    with tempfile.TemporaryDirectory() as td:
+        ws = Path(td)
+        flags = ("--workspace", td, "--mission", "news")
+        worker = (*flags, "--actor", "agent:worker")
+        open_cli(ws, "news", "Prepare a bulletin.")
+        run("approve", *worker)
+        path = ws / "notice"
+        path.write_text("original", encoding="utf-8")
+        args = ("effect", *flags, "--path", "notice", "--content", "changed")
+        for label, actor, key in (("key", "agent:worker", ""), ("actor", "", "one")):
+            path.write_text("original", encoding="utf-8")
+            r = run(*args, "--actor", actor, "--request-id", key)
+            check("invalid-" + label + "-before-write",
+                  r.returncode == 2 and not r.stdout and path.read_bytes() == b"original")
+        # The store is readable but cannot create the receipts directory.
+        receipt_dir = ws / "missions" / "news" / "receipts"
+        receipt_dir.write_text("preserve", encoding="utf-8")
+        r = run(*args, "--actor", "agent:worker", "--request-id", "two")
+        check("unusable-receipt-directory-prevents-write",
+              r.returncode == 2 and not r.stdout and "Traceback" not in r.stderr
+              and "receipt" in r.stderr
+              and path.read_bytes() == b"original" and receipt_dir.read_bytes() == b"preserve"
+              and json.loads(run("status", *worker).stdout)["revision"] == 2)
+
+
+def test_reviewed_io_failure_calls_for_inspection() -> None:
+    with tempfile.TemporaryDirectory() as td:
+        ws = Path(td)
+        flags = ("--workspace", td, "--mission", "news", "--actor", "reader")
+        open_cli(ws, "news", "Write a bulletin.")
+        run("approve", *flags)
+        (ws / "edition").write_bytes(b"an existing file")
+        failed = run("effect", *flags, "--path", "edition/notice", "--request-id", "morning",
+                     "--content", "10am")
+        check("effect-io-problem", failed.returncode == 2 and not failed.stdout
+              and "Traceback" not in failed.stderr and "inspect" in failed.stderr
+              and "edition/notice" in failed.stderr and "morning" in failed.stderr
+              and (ws / "edition").read_bytes() == b"an existing file")
+        run("begin-verification", *flags)
+        (ws / "missions" / "news" / "verdicts").write_bytes(b"occupied")
+        failed = run("accept", *flags, "--verdict", "INCONCLUSIVE", "--acceptor", "reader",
+                     "--tier", "declared-role-separation", "--reason", "No bulletin.")
+        check("decision-io-problem", failed.returncode == 2 and not failed.stdout
+              and "Traceback" not in failed.stderr and "inspect" in failed.stderr
+              and "checkpoint" in failed.stderr
+              and json.loads(run("status", *flags).stdout)["revision"] == 3)
+
+
+def test_reconcile_can_restore_only_an_absent_artifact() -> None:
+    with tempfile.TemporaryDirectory() as td:
+        ws = Path(td)
+        flags = ("--workspace", td, "--mission", "news", "--actor", "agent:worker")
+        open_cli(ws, "news", "Restore the bulletin only while missing.")
+        run("approve", *flags)
+        run("effect", *flags, "--path", "notice", "--content", "news", "--request-id", "one")
+        path = ws / "notice"
+        path.unlink()
+        run("resume", *flags)
+        old = json.loads(run("verify", *flags).stdout)["latest_checkpoint_sha256"]
+        run("note", *flags, "--text", "The story still belongs here.")
+        pin = json.loads(run("verify", *flags).stdout)["latest_checkpoint_sha256"]
+        act = ("reconcile", *flags, "--path", "notice", "--content", "news",
+               "--request-id", "two", "--create-only", "--reviewed-checkpoint")
+        stale = run(*act, old)
+        check("reconcile-wrong-revision", stale.returncode == 2
+              and "usage:" not in stale.stderr and not path.exists())
+        path.write_text("reappeared", encoding="utf-8")
+        occupied = run(*act, pin)
+        check("reconcile-protect-returned-file",
+              occupied.returncode == 2 and "exist" in occupied.stderr
+              and path.read_bytes() == b"reappeared")
+        path.unlink()
+        fixed = run(*act, pin)
+        check("reconcile-restoration", fixed.returncode == 0 and path.read_bytes() == b"news"
+              and json.loads(run("status", *flags).stdout)["status"] == "active")
+
+
+def test_create_only_on_a_reviewed_mission() -> None:
+    with tempfile.TemporaryDirectory() as td:
+        ws = Path(td)
+        args = ("--workspace", td, "--mission", "news", "--actor", "agent:worker")
+        open_cli(ws, "news", "Create a local draft only in a new file.")
+        run("approve", *args)
+        old = json.loads(run("verify", *args).stdout)["latest_checkpoint_sha256"]
+        run("note", *args, "--text", "Confirm which sessions to include.")
+        new = json.loads(run("verify", *args).stdout)["latest_checkpoint_sha256"]
+        action = ("effect", *args, "--path", "edition/first", "--content", "only",
+                  "--create-only", "--reviewed-checkpoint")
+        stale = run(*action, old, "--request-id", "old")
+        check("stale-creation-held", stale.returncode == 2 and "checkpoint" in stale.stderr
+              and "usage:" not in stale.stderr and not (ws / "edition").exists())
+        made = run(*action, new, "--request-id", "first")
+        path = ws / "edition" / "first"
+        check("new-creation", made.returncode == 0 and path.read_bytes() == b"only"
+              and json.loads(made.stdout)["before_sha256"] is None)
+        now = json.loads(run("resume", *args, "--check").stdout)["checkpoint_sha256"]
+        before = {p: p.read_bytes() for p in ws.rglob("*") if p.is_file()}
+        other = run(*action, now, "--request-id", "retry")
+        check("no-repeat-creation", other.returncode == 2 and "exist" in other.stderr
+              and "usage:" not in other.stderr
+              and before == {p: p.read_bytes() for p in ws.rglob("*") if p.is_file()})
+
+
+def test_review_sees_the_grant_and_its_digest_together() -> None:
+    with tempfile.TemporaryDirectory() as td:
+        ws = Path(td)
+        flags = ("--workspace", td, "--mission", "book", "--actor", "operator:example")
+        open_cli(ws, "book", "Check the book.")
+        path = ws / "missions/book/checkpoints/r00000001.json"
+        raw = path.read_bytes()
+        plain = run("status", *flags)
+        view = run("status", "--with-digest", *flags)
+        check("plain-status-compatible", json.loads(plain.stdout) == json.loads(raw))
+        check("review-in-one-read", view.returncode == 0
+              and json.loads(view.stdout) == {"checkpoint": json.loads(raw),
+                                              "checkpoint_sha256": hashlib.sha256(raw).hexdigest()}
+              and path.read_bytes() == raw)
+        check("no-partial-review", run("status", "--brief", "--with-digest",
+                                       *flags).returncode == 2)
+        if view.returncode:
+            return
+        first = json.loads(view.stdout)
+        run("amend", *flags, "--text", "Only inspect the index.")
+        stale = run("approve", *flags, "--reviewed-checkpoint", first["checkpoint_sha256"])
+        again = json.loads(run("status", "--with-digest", *flags).stdout)
+        check("inspect-new-terms-with-new-hash", stale.returncode == 2
+              and again["checkpoint"]["status"] == "draft"
+              and again["checkpoint"]["revision"] == 2
+              and again["checkpoint_sha256"] != first["checkpoint_sha256"]
+              and again["checkpoint"]["manifest"]["authority"]["amendments"][-1]["text"]
+              == "Only inspect the index.")
+        accepted = run("approve", *flags, "--reviewed-checkpoint", again["checkpoint_sha256"])
+        check("approve-current-inspected-grant", accepted.returncode == 0
+              and json.loads(run("status", *flags).stdout)["prev_checkpoint_sha256"]
+              == again["checkpoint_sha256"])
+
+
+def test_approve_the_reviewed_draft() -> None:
+    with tempfile.TemporaryDirectory() as td:
+        ws = Path(td)
+        flags = ("--workspace", td, "--mission", "book", "--actor", "operator:example")
+        open_cli(ws, "book", "Check the book.")
+        original = json.loads(run("verify", *flags).stdout)["latest_checkpoint_sha256"]
+        run("amend", *flags, "--text", "Only inspect the first chapter.")
+        draft = json.loads(run("status", *flags).stdout)
+        inspect = run("resume", *flags, "--check")
+        current = json.loads(inspect.stdout)["checkpoint_sha256"]
+        check("draft-no-work-yet", inspect.returncode == 3 and current != original)
+        action = ("approve", *flags, "--reviewed-checkpoint")
+        for label, refs in [("old", [original]), ("missing", [""]),
+                            ("repeat", [original, "--reviewed-checkpoint", current])]:
+            attempt = run(*action, *refs)
+            check("refused-draft-" + label, attempt.returncode == 2
+                  and "checkpoint" in attempt.stderr and "usage:" not in attempt.stderr
+                  and json.loads(run("status", *flags).stdout) == draft)
+        approved = run(*action, current)
+        active = json.loads(run("status", *flags).stdout)
+        check("approval-follows-review", approved.returncode == 0 and active["status"] == "active"
+              and active["prev_checkpoint_sha256"] == current and active["revision"] == 3)
+
+
+def test_reviewed_checkpoint_survives_a_restart() -> None:
+    with tempfile.TemporaryDirectory() as td:
+        ws = Path(td)
+        flags = ("--workspace", td, "--mission", "book")
+        worker = (*flags, "--actor", "agent:worker")
+        reader = (*flags, "--actor", "reader")
+        open_cli(ws, "book", "Check the book.")
+        run("approve", *worker)
+        run("effect", *worker, "--path", "outline", "--content", "Part I",
+            "--request-id", "first")
+        run("begin-verification", *worker)
+        old = json.loads(run("resume", *reader, "--check").stdout)["checkpoint_sha256"]
+        run("amend", *worker, "--text", "Check Part II as well.")
+        new = json.loads(run("verify", *reader).stdout)["latest_checkpoint_sha256"]
+        check("cli-different-reviews", old != new)
+        accept = ("accept", *reader, "--acceptor", "reader", "--tier",
+                  "declared-role-separation", "--verdict", "INCONCLUSIVE",
+                  "--reason", "Need to locate Part II.", "--reviewed-checkpoint")
+        before = {p: p.read_bytes() for p in ws.rglob("*") if p.is_file()}
+        for label, refs in (("stale", (old,)), ("empty", ("",)),
+                            ("duplicate", (old, "--reviewed-checkpoint", new))):
+            attempt = run(*accept, *refs)
+            check("cli-review-reject-" + label, attempt.returncode == 2
+                  and "checkpoint" in attempt.stderr and "usage:" not in attempt.stderr
+                  and not attempt.stdout
+                  and {p: p.read_bytes() for p in ws.rglob("*") if p.is_file()} == before)
+        fresh = run(*accept, new)
+        tip = json.loads(run("status", *reader).stdout)
+        check("cli-review-reconsidered", fresh.returncode == 0 and fresh.stdout.strip() == "6"
+              and tip["prev_checkpoint_sha256"] == new and tip["status"] == "verifying"
+              and tip["state"]["notes"][-1] == "INCONCLUSIVE: Need to locate Part II.")
 
 
 def test_full_lifecycle_via_cli() -> None:
@@ -1591,6 +1860,8 @@ def test_verify_is_read_only_and_reports_chain() -> None:
     """es#138 oracle 1: `verify` mutates NOTHING -- no checkpoint appended,
     status unchanged -- and reports chain_ok on a healthy chain."""
     import shutil
+    sys.path.insert(0, str(ROOT))
+    from verify_mission_custody import validate_record
     with tempfile.TemporaryDirectory() as td:
         ws = Path(td)
         open_cli(ws, "m-ro", "instruction text", actor="agent:worker")
@@ -1608,11 +1879,111 @@ def test_verify_is_read_only_and_reports_chain() -> None:
                                   "--actor", "agent:worker").stdout)
         check("verify-exit-0", r.returncode == 0)
         check("verify-read-only-flag", audit["read_only"] is True)
+        check("verify-report-validates", validate_record(audit) == [])
         check("verify-chain-ok", audit["chain_ok"] is True)
+        check("verify-reports-the-observed-head",
+              audit.get("mission_id") == "m-ro"
+              and audit.get("latest_checkpoint_sha256")
+              == hashlib.sha256(before[-1].read_bytes()).hexdigest())
         check("verify-no-checkpoint-appended", before == after)
         check("verify-status-unchanged",
               st_before["status"] == st_after["status"] == "active")
         shutil.rmtree(ws, ignore_errors=True)
+
+
+def test_identify_a_chain_before_using_the_result_elsewhere() -> None:
+    """Two missions can have the same number of revisions, even with the same id."""
+    with tempfile.TemporaryDirectory() as td:
+        reports = []
+        for name, subject in (("report", "Count rows."), ("other", "Keep the header."),
+                              ("report", "Preserve amounts.")):
+            ws = Path(td) / str(len(reports))
+            open_cli(ws, name, subject)
+            p = run_env({"ZMS_MISSION_ID": "stale"}, "verify", "--mission", name,
+                        "--workspace", str(ws), "--actor", "agent:reader")
+            doc = json.loads(p.stdout)
+            head = ws / "missions" / name / "checkpoints" / "r00000001.json"
+            check(f"verify-report-{len(reports)}", p.returncode == 0
+                  and doc.get("mission_id") == name and doc["latest_revision"] == 1
+                  and doc.get("latest_checkpoint_sha256") == hashlib.sha256(head.read_bytes()).hexdigest())
+            reports.append(p.stdout)
+        check("verify-distinguishes-same-size-histories", len(set(reports)) == 3)
+
+
+def test_read_only_resume_checks_bytes_without_recording_a_finding() -> None:
+    sys.path.insert(0, str(ROOT))
+    from verify_mission_custody import validate_record
+
+    with tempfile.TemporaryDirectory() as td:
+        ws = Path(td)
+        open_cli(ws, "totals", "Write the totals.")
+        flags = ("--mission", "totals", "--workspace", str(ws), "--actor", "agent:worker")
+        run("approve", *flags)
+
+        def inspect(label, code, expected):
+            def files():
+                return {p.relative_to(ws): p.read_bytes() for p in ws.rglob("*") if p.is_file()}
+            before = files()
+            p = run_env({"ZMS_MISSION_ID": "other"}, "resume", "--check", *flags)
+            check(label + "-exit", p.returncode == code and not p.stderr)
+            check(label + "-unchanged", files() == before)
+            report = json.loads(p.stdout or "{}")
+            check(label + "-valid-report", validate_record(report) == [])
+            latest = max((ws / "missions/totals/checkpoints").glob("r*.json"))
+            check(label + "-report", report.get("record") == "resume-check@1"
+                  and report.get("read_only") is True and report.get("result") == expected
+                  and report.get("mission_id") == "totals"
+                  and report.get("revision") == json.loads(latest.read_bytes())["revision"]
+                  and report.get("checkpoint_sha256") == hashlib.sha256(latest.read_bytes()).hexdigest())
+            return report
+
+        empty = inspect("check-empty", 3, "uncovered")
+        check("check-uncovered-is-explicit", empty.get("artifacts") == [])
+        for rid in ("old", "current"):
+            run("effect", *flags, "--path", "total.txt", "--content", rid, "--request-id", rid)
+        clean = inspect("check-current", 0, "consistent")
+        check("check-current-only", clean.get("artifacts") == [
+            {"path": "total.txt", "receipt": "current", "state": "matched"}])
+        target = ws / "total.txt"
+        target.write_bytes(b"old")
+        changed = inspect("check-rollback", 3, "attention")
+        check("check-names-mismatch", changed.get("artifacts") == [
+            {"path": "total.txt", "receipt": "current", "state": "mismatch"}]
+            and changed.get("checkpoint_pending") is True)
+        check("check-repeat", inspect("check-again", 3, "attention") == changed)
+        applied = run("resume", *flags)
+        check("normal-resume-still-records", applied.returncode == 3
+              and applied.stdout.strip() == "total.txt")
+        target.write_bytes(b"current")
+        pending = inspect("check-unresolved", 3, "attention")
+        check("check-matching-file-preserves-duty",
+              pending.get("artifacts") == clean.get("artifacts")
+              and pending.get("unresolved_verdicts") == ["RECONCILIATION:total.txt"]
+              and pending.get("checkpoint_pending") is False)
+
+
+def test_report_does_not_trust_extra_receipts() -> None:
+    with tempfile.TemporaryDirectory() as td:
+        ws = Path(td)
+        flags = ("--mission", "totals", "--workspace", str(ws), "--actor", "agent:worker")
+        open_cli(ws, "totals", "Write the totals.")
+        run("approve", *flags)
+        run("effect", *flags, "--path", "total", "--content", "42", "--request-id", "day")
+        folder = ws / "missions" / "totals" / "receipts"
+        other = folder / (hashlib.sha256(b"surplus").hexdigest() + ".json")
+        other.write_bytes(b"{")
+        inspected = run("resume", "--check", *flags)
+        report = json.loads(inspected.stdout)
+        check("extra-name-without-trusting-content", inspected.returncode == 3
+              and report.get("uncommitted_receipts") == [other.name]
+              and report["result"] == "attention" and not report["checkpoint_pending"])
+        audit = run("audit", *flags)
+        check("audit-discloses-without-changing-schema", audit.returncode == 3
+              and other.name in audit.stderr and "uncommitted" in audit.stderr.lower()
+              and json.loads(audit.stdout) == {"record": "continuity-report@1",
+                                               "orphaned_retired_receipts": [],
+                                               "continuity_breaks": []}
+              and other.read_bytes() == b"{")
 
 
 def test_verify_detects_tampered_chain() -> None:
@@ -1640,6 +2011,33 @@ def test_verify_detects_tampered_chain() -> None:
               "r00000001.json" in (r.stdout + r.stderr))
         check("tamper-still-no-writes", before == after)
         shutil.rmtree(ws, ignore_errors=True)
+
+
+def test_inspect_checks_the_selected_store_before_reporting_or_recording() -> None:
+    with tempfile.TemporaryDirectory() as td:
+        ws = Path(td)
+        open_cli(ws, "original", "Write a report.")
+        flags = ("--workspace", td, "--actor", "agent:worker")
+        run("approve", *flags)
+        run("effect", *flags, "--path", "out", "--content", "draft", "--request-id", "r1")
+        (ws / "out").write_bytes(b"changed")
+        store = ws / "missions" / "renamed"
+        (ws / "missions/original").rename(store)
+        flags += ("--mission", "renamed")
+        files = {p: p.read_bytes() for p in ws.rglob("*") if p.is_file()}
+        listing = json.loads(run("missions", *flags).stdout)
+        check("renamed-does-not-show-approval", len(listing) == 1
+              and listing[0]["mission"] == "renamed" and listing[0]["approved"] is None
+              and "original" in listing[0].get("error", ""))
+        audit = run("verify", *flags)
+        report = json.loads(audit.stdout or "{}")
+        check("chain-refuses-renamed-store", audit.returncode == 4
+              and report.get("chain_ok") is False and report["latest_checkpoint_sha256"] is None)
+        for label, options in (("inspect", ("--check",)), ("record", ())):
+            p = run("resume", *options, *flags)
+            check("renamed-" + label, p.returncode == 2 and not p.stdout
+                  and "mission" in p.stderr and "Traceback" not in p.stderr)
+        check("renamed-no-change", files == {p: p.read_bytes() for p in ws.rglob("*") if p.is_file()})
 
 
 
@@ -1721,6 +2119,11 @@ def test_missions_survives_an_unreadable_mission_dir() -> None:
               by_name.get("m-trap", {}).get("status") == "unreadable")
         check("missions-still-reports-the-healthy-row",
               by_name.get("m-live", {}).get("status") == "draft")
+        for verb in (("verify",), ("resume", "--check")):
+            for flag in (("--mission", "m-trap"), ()):
+                bad = run(*verb, "--workspace", td, "--actor", "agent:reader", *flag)
+                check(f"{verb[0]}-unreadable-bound-{bool(flag)}",
+                      bad.returncode == 2 and not bad.stdout and "Traceback" not in bad.stderr)
 
 
 def test_authorize_sibling_verb_records_a_structured_grant() -> None:
@@ -1755,8 +2158,17 @@ TESTS = [
     test_scope_ack_has_a_cli_door,
     test_open_approve_effect_status_roundtrip,
     test_resume_detects_drift_exit_3,
+    test_retire_absent_artifact_via_cli,
+    test_filename_resembling_sibling_discharge_is_drift,
     test_accept_self_cert_refused_exit_2,
     test_full_lifecycle_via_cli,
+    test_reviewed_checkpoint_survives_a_restart,
+    test_approve_the_reviewed_draft,
+    test_review_sees_the_grant_and_its_digest_together,
+    test_create_only_on_a_reviewed_mission,
+    test_effect_distinguishes_refusal_from_interruption,
+    test_reviewed_io_failure_calls_for_inspection,
+    test_reconcile_can_restore_only_an_absent_artifact,
     test_display_safe_drift_and_error_output,
     test_control_characters_are_escaped_on_every_display_surface,
     test_legacy_continuity_paths_are_escaped_on_resume,
@@ -1792,6 +2204,10 @@ TESTS = [
     test_reason_file_on_accept_and_cancel,
     test_text_file_mutual_exclusion_across_subcommands,
     test_verify_is_read_only_and_reports_chain,
+    test_identify_a_chain_before_using_the_result_elsewhere,
+    test_read_only_resume_checks_bytes_without_recording_a_finding,
+    test_report_does_not_trust_extra_receipts,
+    test_inspect_checks_the_selected_store_before_reporting_or_recording,
     test_verify_detects_tampered_chain,
     test_empty_mission_flag_never_defers_to_the_environment,
     test_missions_validates_its_own_session_binding,

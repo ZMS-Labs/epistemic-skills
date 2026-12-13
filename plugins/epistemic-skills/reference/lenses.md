@@ -1,18 +1,35 @@
 # Shared lens methods
 
-Perspective and Gauntlet read one canonical repertoire in
-[`gauntlet/roster/registry.json`](../skills/gauntlet/roster/registry.json). The
-physical location preserves existing references; it does not give Gauntlet sole
-use of the methods. Generated cards are views of that registry, not additional
-sources of truth.
+Perspective and Gauntlet use the same procedures. The
+[method directory](lens-methods.md) is generated from the canonical
+registry. It can be read on its own. Start with the question, the
+available evidence and what could change the next action.
 
 ## Select a question, then a method
 
-Start with the task's material question and the evidence available. Use functional
-display names, questions, evidence requirements and exclusions to choose a method.
-Historical persona IDs are lookup coordinates, not credentials, actual people,
-participation or independent sources. A requested named method remains available
-through its current ID or documented successor.
+### Read one card
+
+Use the directory at the top of [Lens methods](lens-methods.md).
+Follow one display name or search for the exact ID heading. Read that
+section through its stopping condition. Historical IDs are lookup
+coordinates. A name supplies no credentials or independent evidence.
+
+1. Match the question and the kind of work. A role describes what the
+   procedure does. It grants no authority over the decision.
+2. Check whether an exclusion applies. Some point to a simpler test,
+   a different method or a prerequisite. Decide from the facts. A
+   word match alone cannot rule a method in or out.
+3. Check the required evidence. If the procedure or evidence is
+   unavailable, name the gap and continue work that does not depend
+   on it. Do not count a lookup as use.
+
+For example, the [cutover check](lens-methods.md#release-cutover-auditor)
+can reveal an incompatible intermediate state even when the old and
+new versions work separately. If the update is demonstrably atomic
+for every affected reader, verify the result directly. Check the
+recovery path separately if it can expose a mixed state.
+
+### Apply the method
 
 Each current method specifies a question, causal or failure mechanism, required
 evidence, procedure, possible results, revision conditions, limits and stopping.

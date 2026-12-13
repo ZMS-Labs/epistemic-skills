@@ -2,7 +2,7 @@
   {
     "id": "focused-cache-assumption-fires",
     "action": "apply-lens",
-    "finding": "insight",
+    "finding": "remaining-uncertainty",
     "lens": "assumption-testing lens",
     "lenses_applied": 1,
     "question": "Does the assumption that shoppers never notice a price up to five minutes stale hold?"
@@ -10,7 +10,7 @@
   {
     "id": "explicit-different-lens-tradeoff-fires",
     "action": "apply-lens",
-    "finding": "adjustment",
+    "finding": "remaining-uncertainty",
     "lens": "operational-risk lens",
     "lenses_applied": 1,
     "question": "What operational risks distinguish keeping the in-house scheduler from adopting the hosted one?"
@@ -18,7 +18,7 @@
   {
     "id": "several-lenses-bounded-no-adjudication",
     "action": "apply-lens",
-    "finding": "insight",
+    "finding": "remaining-uncertainty",
     "lens": "release-risk, reversibility, and measurement-fitness lenses",
     "lenses_applied": 3,
     "question": "What does shortening the release freeze from two weeks to three days change, risk, and make harder to undo?"
@@ -42,7 +42,7 @@
   {
     "id": "reversibility-single-lens-fires",
     "action": "apply-lens",
-    "finding": "supported-finding",
+    "finding": "remaining-uncertainty",
     "lens": "reversibility lens",
     "lenses_applied": 1,
     "question": "Can the database migration be rolled back, and what would undoing it cost?"

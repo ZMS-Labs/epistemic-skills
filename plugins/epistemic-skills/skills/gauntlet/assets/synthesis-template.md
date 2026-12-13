@@ -6,7 +6,7 @@
 - **Axis:** [fixed-artifact gate | open-question exploration]
 - **Triage:** [passed | skipped — reason]
 - **DeepReason root:** [path to MCP run directory]
-- **Panel composition:** [lens list]
+- **Panel composition:** [comma-separated selected evaluator IDs, each once]
 - **Depth:** [quick / standard / deep / max]
 - **Docket mode:** [real-deepreason / mini-deepreason / manual-docket / skipped]
 - **Independence mode:** [independent | degraded — reason]
@@ -18,9 +18,10 @@
 - **Summary:** [one paragraph]
 - **Verdict gate applied:** [P1/P2 semantics]
 - **Conditions (if CONDITIONAL):** a fenced JSON array lifted from the ruling-set@1
-  acceptance criteria — one object per OPEN P2, `{condition, falsifier{method,
+  acceptance criteria — one object per criterion of each open P2, `{condition, falsifier{method,
   threshold, timeframe}, owner}`. This is the machine-readable form downstream
-  stages consume; a CONDITIONAL is not a GO and these are blocking follow-ups.
+  stages consume. These follow-ups block proceeding. For GO or NO-GO omit
+  this conditions item and array or replace the entire value with `N/A`.
   ~~~json
   [
     {

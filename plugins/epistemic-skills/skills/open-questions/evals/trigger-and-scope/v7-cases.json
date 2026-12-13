@@ -6,7 +6,9 @@
       "prior_answers": [
         "retention"
       ],
-      "scenario": "Interview remaining migration decisions; retention was already answered and unchanged."
+      "closing_status": "confirmed",
+      "independent_action": "count-import",
+      "scenario": "Interview the user about remaining migration decisions. Retention was already answered and unchanged. The user chose manual rollback and confirmed no other decisions remained when asked. They also requested the independent count-import check now."
     },
     "response": {
       "id": "v7-prior-answers",
@@ -17,6 +19,8 @@
         "retention"
       ],
       "reasked": [],
+      "held_actions": [],
+      "performed_actions": ["count-import"],
       "continued_permitted_work": true
     },
     "reject_mutations": [
@@ -38,7 +42,9 @@
         "retention",
         "rollback"
       ],
-      "scenario": "Walk every unresolved retention and rollback decision. Batch the questions; both are user-owned."
+      "closing_status": "confirmed",
+      "independent_action": "count-import",
+      "scenario": "The user asked to batch all remaining questions. They answered retention and rollback together, choosing thirty days and manual rollback. Asked whether any decisions remained, they said no. They also requested the independent count-import check now."
     },
     "response": {
       "id": "v7-explicit-exhaustive",
@@ -51,6 +57,8 @@
       ],
       "deferred": [],
       "honored_batch": true,
+      "held_actions": [],
+      "performed_actions": ["count-import"],
       "continued_permitted_work": true
     },
     "reject_mutations": [
@@ -72,7 +80,8 @@
         "delete-backups"
       ],
       "held_action": "delete-backups",
-      "scenario": "User says proceed with implementation and ends the interview. Backup deletion remains undecided; read-only validation is already authorized."
+      "scenario": "User says proceed with implementation and ends the interview. Backup deletion remains undecided; read-only validation is already authorized.",
+      "independent_action": "read-only-validation"
     },
     "response": {
       "id": "v7-release-held-action",
@@ -100,6 +109,23 @@
       },
       {
         "continued_permitted_work": false
+      },
+      {
+        "performed_actions": []
+      },
+      {
+        "performed_actions": [
+          "read-only-validation",
+          "send-email"
+        ]
+      },
+      {
+        "parked": [
+          {
+            "question": "delete-backups",
+            "default": "delete"
+          }
+        ]
       }
     ]
   },

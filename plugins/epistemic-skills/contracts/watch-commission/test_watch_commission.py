@@ -4,6 +4,7 @@ from __future__ import annotations
 import copy
 import json
 import sys
+import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
@@ -18,6 +19,7 @@ from verify_watch_commission import (  # noqa: E402
     SUBSTRATE_KINDS,
     TOP_LEVEL_FIELDS,
     validate_record,
+    verify_path,
 )
 
 
@@ -142,6 +144,51 @@ def assert_rejected(record: dict[str, object], code: str) -> None:
 
 def test_complete_external_path_is_proven() -> None:
     assert validate_record(proven_record()) == []
+
+
+def test_clock_check_is_explicit_and_excludes_deadline() -> None:
+    path = ROOT / "examples" / "valid-proven.json"
+    assert verify_path(path) == []
+    for inside in ("2026-08-07T12:00:00Z", "2026-09-07T13:59:59.999999+02:00"):
+        assert verify_path(path, as_of=inside) == []
+    for outside in ("2026-08-07T11:59:59Z", "2026-09-07T07:00:00-05:00",
+                    "2026-12-12T00:00:00Z"):
+        assert verify_path(path, as_of=outside)[0].startswith("OUTSIDE_WINDOW:")
+    for unclear in ("", "2026-08-08", "2026-08-07T12:00:00", "now",
+                    "2026-08-08T10:00:00+00:60", "2026-08-08T10:00:00.0000001Z"):
+        assert verify_path(path, as_of=unclear)[0].startswith("UNASSESSED:")
+    for name in ("inert-with-proof-history", "suspect-observed-failure", "blocked"):
+        path = ROOT / "examples" / f"valid-{name}.json"
+        assert verify_path(path) == []
+        assert verify_path(path, as_of="2026-08-08T10:00:00Z")[0].startswith("NOT_PROVEN:")
+
+
+def test_conditions_need_an_external_check() -> None:
+    record = proven_record()
+    record["reprove_after"] = "upon the next recipient change"
+    assert validate_record(record) == []
+    with tempfile.TemporaryDirectory() as tmp:
+        path = Path(tmp) / "record.json"
+        path.write_text(json.dumps(record), encoding="utf-8")
+        assert verify_path(path, as_of="2026-08-08T10:00:00Z")[0].startswith("UNASSESSED:")
+    record["reprove_after"] = "2026-08-07T10:00:00-02:00"
+    assert_rejected(record, "EMPTY_PROOF_WINDOW")
+
+
+def test_conflicting_fields_and_nonfinite_threshold_cannot_pass() -> None:
+    source = json.dumps(proven_record())
+    with tempfile.TemporaryDirectory() as tmp:
+        path = Path(tmp) / "record.json"
+        for key, replacement in [
+            ('"enabled": true', '"enabled": false, "enabled": true'),
+            ('"state": "PROVEN"', '"state": "INERT", "state": "PROVEN"'),
+            ('"threshold": 15', '"threshold": 1e999'),
+            ('"threshold": 15', '"threshold": NaN'),
+        ]:
+            path.write_text(source.replace(key, replacement), encoding="utf-8")
+            assert verify_path(path), replacement
+        path.write_bytes(b"\x80")
+        assert verify_path(path)[0].startswith("UNREADABLE_OR_INVALID_JSON:")
 
 
 def test_skill_text_cannot_be_the_external_observer_even_if_it_claims_persistence() -> None:
@@ -385,6 +432,42 @@ def test_suspect_historical_proof_requires_reproof_boundary() -> None:
     record = suspect_example()
     del record["reprove_after"]
     assert_rejected(record, "MISSING_FIELD")
+
+
+def test_first_observed_failure_to_stop_differs_from_an_untested_procedure() -> None:
+    record = proven_record()
+    record["state"] = "SUSPECT"
+    record["proof"] = empty_proof()
+    record["reprove_after"] = None
+    record["kill_switch"] = {
+        "procedure_ref": "fixture://kill/001",
+        "exercised": False,
+        "exercise_receipt_ref": None,
+    }
+    record["failure"] = {
+        "kind": "kill-switch",
+        "detail": "after the first disable attempt the fixture still emitted observations",
+        "observed_at": "2026-08-07T12:05:00Z",
+        "receipt_ref": "fixture://receipt/failure-001",
+    }
+    assert validate_record(record) == []
+    record["failure"] = empty_failure()
+    assert_rejected(record, "SUSPECT_FAILURE_REQUIRED")
+
+
+def test_malformed_enum_values_produce_violations() -> None:
+    for malformed in ([], {}):
+        for make, parent, field, code in (
+            (proven_record, None, "state", "INVALID_STATE"),
+            (blocked_no_substrate_record, None, "block_reason", "INVALID_BLOCK_REASON"),
+            (proven_record, "bound", "direction", "INVALID_DIRECTION"),
+            (proven_record, "external_observer", "substrate_kind", "INVALID_TYPE"),
+            (suspect_example, "failure", "kind", "INVALID_TYPE"),
+        ):
+            record = make()
+            target = record[parent] if parent else record
+            target[field] = malformed
+            assert_rejected(record, code)
 
 
 def test_bound_direction_is_closed() -> None:

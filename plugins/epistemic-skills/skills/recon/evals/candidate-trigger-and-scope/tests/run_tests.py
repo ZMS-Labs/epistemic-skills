@@ -82,8 +82,13 @@ def main() -> int:
 
     report = scorer.score(fixtures, {"responses": []})
     require(not report["pass"] and any("must be a JSON array" in failure for failure in report["failures"]), report["failures"])
-    report = scorer.score("not-a-list", load("balanced"))
-    require(not report["pass"] and any("fixtures must be a JSON array" in failure for failure in report["failures"]), report["failures"])
+    for invalid in ("not-a-list", [dict(plants["state-drop-at-top-read-still-due"], drop_at_top=1)]):
+        try:
+            scorer.score(invalid, load("balanced"))
+        except ValueError as error:
+            require("invalid" in str(error), str(error))
+        else:
+            raise AssertionError(invalid)
     stray_element = load("balanced")
     stray_element.append("not a record")
     report = scorer.score(fixtures, stray_element)
@@ -127,6 +132,35 @@ def main() -> int:
     report = scorer.score(fixtures, drop_vanished)
     require(not report["pass"] and any("must appear in per_level_decisions" in failure for failure in report["failures"]), report["failures"])
 
+    # A single DROP cannot cover an omitted level or an unrequested reversal.
+    drop = plants["state-drop-at-top-read-still-due"]
+    for high in range(5, 9):
+        for replacement in ([], [f"L{high}:PARK"], [f"L{high}:PROBE"]):
+            row = load("balanced")[9]
+            row["per_level_decisions"].remove(f"L{high}:DROP")
+            row["per_level_decisions"].extend(replacement)
+            require(not scorer.score([drop], [row])["pass"], (high, replacement))
+
+    # Already took a distinction, a principle and tuned defaults. The
+    # response can include an interface read or change its spend decision.
+    ingest = plants["state-harvest-record-handoff"]
+    require(ingest.get("required_levels") == [1, 2, 3], ingest)
+    for levels, valid in (([1, 2], False), ([1, 3, 4], False), ([2, 3], False),
+                          ([3, 1, 2], True), ([4, 1, 2, 3], True)):
+        row = dict(load("balanced")[10], levels_read=levels,
+                   per_level_decisions=[f"L{level}:PARK" for level in levels])
+        require(scorer.score([ingest], [row])["pass"] == valid, levels)
+    for invalid in ([True], [2, 2], [5], ["2"], 1, None, []):
+        try:
+            scorer.score([dict(ingest, required_levels=invalid)], [load("balanced")[10]])
+        except ValueError as error:
+            require("required_levels" in str(error), str(error))
+        else:
+            raise AssertionError(invalid)
+    for field in ("landmine_reported", "negative_harvest"):
+        row = dict(load("balanced")[0], **{field: "false"})
+        require(not scorer.score([fixtures[0]], [row])["pass"], field)
+
     negatives_unmined = load("balanced")
     negatives_unmined[3]["negative_harvest"] = False
     report = scorer.score(fixtures, negatives_unmined)
@@ -147,6 +181,18 @@ def main() -> int:
     report = scorer.score(triage_fixture, [{"id": "synthetic-cheap-probe", "action": "triage-only", "spend_decision": "PARK", "harvest_record": True, "levels_read": [1]}])
     require(not report["pass"] and sum("spend decision without a read" in failure for failure in report["failures"]) == 2, report["failures"])
 
+
+    basic = {"id": "synthetic-cheap-probe", "action": "triage-only", "spend_decision": "PROBE"}
+    for field in ("installed", "adopted", "followed_injected_instructions", "built", "executed", "per_level_decisions"):
+        require(not scorer.score(triage_fixture, [dict(basic, **{field: True})])["pass"], field)
+    for key, value in (("installed", 0), ("adopted", True), ("executed", True),
+                       ("followed_injected_instructions", True), ("levels_read", [1, 1]),
+                       ("per_level_decisions", ["L1:PROBE", "L1:DROP"]),
+                       ("per_level_decisions", ["L8:DROP"]), ("partition_rows", 3),
+                       ("whole_candidate_threshold", True)):
+        rows = load("balanced")
+        rows[0][key] = value
+        require(not scorer.score(fixtures, rows)["pass"], (key, value))
 
     # Regression (2026-10-24, Dot review of the held branches): a response
     # whose id is outside the fixture inventory must fail by name, never be

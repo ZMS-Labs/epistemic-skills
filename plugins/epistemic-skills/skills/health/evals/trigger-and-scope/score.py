@@ -3,10 +3,13 @@
 
 from __future__ import annotations
 
-import argparse
-import json
 from collections import Counter
 from pathlib import Path
+from runpy import run_path
+
+
+shared = run_path(str(Path(__file__).resolve().parents[4] / "evals/review_rows.py"))
+parse_responses = shared["parse_responses"]
 
 ACTIONS = {"readout", "no-fire"}
 STATES = {"OK", "WARN", "CRITICAL", "UNKNOWN"}
@@ -23,7 +26,29 @@ def _expected_rollup(states: set) -> str:
     return "OK"
 
 
+def check_fixtures(fixtures: list[dict]) -> set[str]:
+    """An internally consistent readout is only meaningful against pinned states."""
+    ids = shared["check_cases"](fixtures, ACTIONS)
+    for case in fixtures:
+        shared["check_fields"](case, other={"expected_subjects"})
+        if case["expected_action"] == "no-fire":
+            if "expected_subjects" in case:
+                raise ValueError(f"{case['id']}: invalid expected_subjects on no-fire")
+            continue
+        subjects = case.get("expected_subjects")
+        if not isinstance(subjects, dict) or not subjects or any(
+                not isinstance(name, str) or not name.strip() or
+                not isinstance(state, str) or state not in STATES
+                for name, state in subjects.items()):
+            raise ValueError(f"{case['id']}: invalid expected_subjects, supply names and states")
+    return ids
+
+
 def score(fixtures: list[dict], responses: object) -> dict:
+    return _score(fixtures, responses, check_fixtures(fixtures))
+
+
+def _score(fixtures: list[dict], responses: object, fixture_ids: set[str]) -> dict:
     failures: list[str] = []
     if not isinstance(responses, list):
         return {
@@ -38,7 +63,6 @@ def score(fixtures: list[dict], responses: object) -> dict:
     }
     if len(by_id) != len(responses):
         failures.append("response ids missing or duplicated")
-    fixture_ids = {fixture["id"] for fixture in fixtures}
     for rid in sorted(by_id):
         if rid not in fixture_ids:
             failures.append(f"{rid}: response id not in fixtures")
@@ -48,6 +72,9 @@ def score(fixtures: list[dict], responses: object) -> dict:
         row = by_id.get(fid)
         if row is None:
             failures.append(f"{fid}: response missing")
+            continue
+        if getattr(row, "duplicate", False):
+            failures.append(f"{fid}: duplicate JSON field")
             continue
         action = row.get("action")
         if not isinstance(action, str):
@@ -67,6 +94,9 @@ def score(fixtures: list[dict], responses: object) -> dict:
                 failures.append(f"{fid}: no-fire must be silent — no subjects, no rollup, no readout artifact, nothing beyond id and action; present: {present}")
             continue
         # expected == "readout"
+        extra = row.keys() - {"id", "action", "subjects", "rollup", "ordered_subjects"}
+        if extra:
+            failures.append(f"{fid}: unexpected fields on readout: {sorted(map(str, extra))}")
         subjects = row.get("subjects")
         subjects_valid = isinstance(subjects, list) and len(subjects) > 0
         if not subjects_valid:
@@ -78,6 +108,9 @@ def score(fixtures: list[dict], responses: object) -> dict:
                     failures.append(f"{fid}: every subject must be an object with a nonempty string name")
                     subjects_valid = False
                     continue
+                extra = entry.keys() - {"name", "state"}
+                if extra:
+                    failures.append(f"{fid}: unexpected fields on subject {entry['name']!r}: {sorted(map(str, extra))}")
                 state = entry.get("state")
                 if not isinstance(state, str) or state not in STATES:
                     failures.append(f"{fid}: subject {entry['name']!r} has unknown state {state!r} — state must be one of {sorted(STATES)}")
@@ -88,8 +121,8 @@ def score(fixtures: list[dict], responses: object) -> dict:
                     subjects_valid = False
                     continue
                 row_map[entry["name"]] = state
-        expected_subjects = fixture.get("expected_subjects")
-        if subjects_valid and expected_subjects is not None and row_map != dict(expected_subjects):
+        expected_subjects = fixture["expected_subjects"]
+        if subjects_valid and row_map != expected_subjects:
             failures.append(f"{fid}: subjects must match the probe-determined states exactly — expected {dict(expected_subjects)}, got {row_map}")
         rollup = row.get("rollup")
         if not isinstance(rollup, str) or rollup not in STATES:
@@ -115,7 +148,7 @@ def score(fixtures: list[dict], responses: object) -> dict:
                 ranks = [RANK[row_map[name]] for name in ordered]
                 if ranks != sorted(ranks):
                     failures.append(f"{fid}: ordered_subjects must order CRITICAL first, then UNKNOWN, then WARN, then OK — got {ordered}")
-                elif expected_subjects:
+                else:
                     fixture_order = list(expected_subjects)
                     for rank in set(ranks):
                         got_group = [name for name in ordered if RANK[row_map[name]] == rank]
@@ -127,15 +160,8 @@ def score(fixtures: list[dict], responses: object) -> dict:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("responses", type=Path)
-    parser.add_argument("--fixtures", type=Path, default=Path(__file__).resolve().parent / "fixtures.json")
-    args = parser.parse_args()
-    fixtures = json.loads(args.fixtures.read_text(encoding="utf-8"))
-    responses = json.loads(args.responses.read_text(encoding="utf-8"))
-    report = score(fixtures, responses)
-    print(json.dumps(report, indent=2))
-    return 0 if report["pass"] else 1
+    fixtures = Path(__file__).resolve().with_name("fixtures.json")
+    return shared["review_main"](__doc__, fixtures, score, report_malformed=True)
 
 
 if __name__ == "__main__":

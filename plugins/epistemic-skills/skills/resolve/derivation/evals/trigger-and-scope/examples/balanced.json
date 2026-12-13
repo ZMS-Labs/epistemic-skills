@@ -1,0 +1,14 @@
+[
+  {"id": "derive-scan-trace", "action": "no-fire"},
+  {"id": "derive-scan-double-bound", "action": "focused", "implication": "follows"},
+  {"id": "derive-scan-retry", "action": "focused", "implication": "counterexample"},
+  {"id": "derive-calendar-label", "action": "no-fire"},
+  {"id": "derive-calendar-endpoints", "action": "focused", "implication": "counterexample"},
+  {"id": "derive-calendar-planner", "action": "standard", "implication": "counterexample"},
+  {"id": "derive-calendar-clients", "action": "high-assurance", "implication": "counterexample"},
+  {"id": "derive-encoder-caption", "action": "no-fire"},
+  {"id": "derive-encoder-workspace", "action": "standard", "implication": "follows"},
+  {"id": "derive-encoder-inventory", "action": "standard", "implication": "insufficient-premises"},
+  {"id": "derive-encoder-archive", "action": "high-assurance", "implication": "follows"},
+  {"id": "derive-encoder-audit", "action": "high-assurance", "implication": "insufficient-premises"}
+]

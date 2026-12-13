@@ -1,6 +1,9 @@
 # Epistemic flexibility — cross-cutting process controls
 
-This is a **reference used by existing skills**, not a ninth discipline and not a clinical protocol.
+Use these checks when the answer could change the work. An existing task
+record or observation can already answer the question. The examples below
+illustrate what to preserve when a trace is called for. Ordinary work
+requires no additional record.
 
 ## Definition
 
@@ -81,18 +84,22 @@ When a load-bearing claim remains unverified, select one control:
 
 `UNVERIFIED`, `BLOCKED`, and `INCONCLUSIVE` are legitimate states. Additional narrative is not evidence and does not authorize `act`.
 
-## Skill ownership
+## Reusing observations
 
-These controls do not create new stages:
+Ask what the available evidence establishes for the requested subject,
+revision, scope, time and criterion. Reuse it for each claim it actually
+answers. Recheck after a relevant change or expiry. Keep the original
+source attached so two reports quoting it cannot become two independent
+observations. An unresolved gap holds only dependent actions or claims.
 
-- blindspot-pass owns claim/source separation during recon;
-- formal-rigor and UAT own preregistration at decision and proof boundaries;
-- evidence-research owns the research-versus-probe decision;
-- write-goal owns priority/proxy separation;
-- gauntlet owns validation and dialectical synthesis;
-- decision-ledger owns recurrent correction chains;
-- continuity-verify owns source monitoring on resumption;
-- every consumer owns closure control when evidence is insufficient.
+For example, a [catalog response](../examples/landing/README.md) can
+establish that the worker answered and that a requested item is missing.
+It cannot tell you which edit caused the failure. An observation before
+restart cannot establish persistence through that restart.
+
+The current method descriptions define when each skill helps. Recon
+can expose an unsupported premise. Resolve can test it. Decision Ledger
+can recheck it on resumption. Use the parts the task still needs.
 
 ## Enforcement status (what "fail-closed" does and does not mean)
 
@@ -117,14 +124,10 @@ fields against each other. An agent that wants to act-while-holding simply decla
 false`; the text lint catches **0/15** paraphrases, so the informed-adversary bypass rate stays ~100%.
 The loophole is one bit wide instead of a phrase, but it is the same loophole.
 
-**Honest scope.** A document validator *cannot* bind runtime behavior. Real "`hold` means don't
-execute" enforcement must live at the **runtime tool-call boundary** — a gate that intercepts side
-effects — which does **not** exist in this repo (cf. the governance spine's still-incomplete
-runtime/tool-call surface). The `action_executes` field is retained as (a) a discipline aid that forces
-an explicit intent declaration, (b) an internal-consistency + honest-mislabel lint for cooperative
-agents, and (c) a hook a future runtime gate can read — **not** as a security control against an
-adversarial or careless agent. The P1 as "validator-enforced fail-closed" is **unachievable at this
-layer** (#41 relabelled: needs a runtime gate).
+**Runtime scope.** A document validator cannot bind runtime behavior. The
+[optional host adapter](runtime-gate/README.md) is a separate implementation
+for cooperative use. Its presence in the package does not establish
+installation, execution, or coverage on any particular host.
 
 What it does **not** verify (structural only — a residual judgment surface, not a guarantee):
 
@@ -135,7 +138,8 @@ What it does **not** verify (structural only — a residual judgment surface, no
 The deterministic conformance fixtures and the behavioral gold/planted-bad traces are
 **author-constructed smoke tests** demonstrating the validator and scorer behave as specified.
 They are **not** evidence that the controls improve real agent behavior; behavioral superiority is
-**unestablished** pending the four-arm ablation. Human PR review is a policy backstop, not a
+**unestablished**. The [exploratory four-arm comparison](../evals/epistemic-flexibility/behavioral/results/2026-08-04-four-arm/RESULTS.md)
+found no measurable advantage under its conditions. Human PR review is a policy backstop, not a
 mechanically-enforced gate unless branch protection + required status checks are active on the repo.
 
 ## Evidence basis and degradation

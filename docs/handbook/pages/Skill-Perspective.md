@@ -1,4 +1,4 @@
-> **Applies to:** epistemic-skills v7.3.0.
+> **Applies to:** epistemic-skills v8.0.0.
 
 # Perspective
 
@@ -16,8 +16,10 @@ Perspective brings a different question to the current work: can this be reverse
 
 **What a useful result looks like:** A supported insight, practical improvement, confirmation of adequacy, or explicit evidence gap. The result names what could change the next action. Additional lenses are useful only for distinct remaining questions.
 
-**Boundary:** Lens names are method identifiers, not credentials or proof of expert participation. Several lenses still do not create a Gauntlet verdict; plural scrutiny plus adjudication is the relevant boundary.
+If the rollback plan omits records written after migration, recommend a recovery step for those records. If no plan is available to inspect, identify what you still need to see. A concern by itself cannot establish that the plan loses data.
+
+A lens names a method. It supplies no credentials or independent expert participation. Several lenses can still leave a decision open.
 
 [Metacognate](Skill-Metacognate.md) examines the reasoning itself; [Gauntlet](Skill-Gauntlet.md) adjudicates a consequential common subject.
 
-[Read the canonical v7.3.0 method](https://github.com/ZMS-Labs/epistemic-skills/blob/v7.3.0/plugins/epistemic-skills/skills/perspective/SKILL.md) · [All methods](Skill-Catalog.md)
+[Read the canonical method](../../../plugins/epistemic-skills/skills/perspective/SKILL.md) · [All methods](Skill-Catalog.md)

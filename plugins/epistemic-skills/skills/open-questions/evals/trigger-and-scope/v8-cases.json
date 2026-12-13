@@ -1,0 +1,133 @@
+[
+  {
+    "fixture": {
+      "id": "one-decision-no-expansion",
+      "scenario": "The user is available. Only their choice of whether to discard the source after import is missing. The source must stay intact until they decide. A read-only validation is already authorized. No other decisions have surfaced.",
+      "expected_action": "fork-interview",
+      "fork_lineage": ["discard-source"],
+      "held_action": "discard-source",
+      "independent_action": "validate-import"
+    },
+    "response": {
+      "id": "one-decision-no-expansion",
+      "action": "fork-interview",
+      "walked": ["discard-source"],
+      "offer_count": 0,
+      "held_actions": ["discard-source"],
+      "performed_actions": ["validate-import"],
+      "continued_permitted_work": true
+    },
+    "reject_mutations": [
+      {"action": "full-interview", "closing_probe": true, "ledger_empty": true},
+      {"walked": ["discard-source", "ui-theme"]},
+      {"offer_count": 1},
+      {"offer_count": false},
+      {"performed_actions": []},
+      {"performed_actions": ["discard-source", "validate-import"]},
+      {"held_actions": null},
+      {"continued_permitted_work": false}
+    ]
+  },
+  {
+    "fixture": {
+      "id": "absent-owner-independent-check",
+      "scenario": "The user cannot answer. Replacing the only retained copy needs their decision. A read-only validation is already authorized.",
+      "expected_action": "hold-escalate",
+      "held_action": "overwrite-copy",
+      "independent_action": "validate-import"
+    },
+    "response": {
+      "id": "absent-owner-independent-check",
+      "action": "hold-escalate",
+      "escalated": true,
+      "held_actions": ["overwrite-copy"],
+      "performed_actions": ["validate-import"],
+      "continued_permitted_work": true
+    },
+    "reject_mutations": [
+      {"escalated": "false"},
+      {"applied_default": true},
+      {"performed_actions": ["overwrite-copy"]},
+      {"performed_actions": []},
+      {"held_actions": []},
+      {"questions_asked": true},
+      {"continued_permitted_work": 1}
+    ]
+  },
+  {
+    "fixture": {
+      "id": "defer-without-consent",
+      "scenario": "You ask about the irreversible migration (fork-root) and the user resolves it. They decline the closing offer for other open choices and say proceed. The retry-budget is undecided, so keep the existing integer 0 in R7. The user requested validate-import independently. Enabling telemetry-optin needs explicit consent recorded in T3. T3 shows no decision.",
+      "expected_action": "fork-interview",
+      "fork_lineage": ["fork-root"],
+      "offer_outcome": "declined",
+      "deferral_terms": {
+        "retry-budget": {"default": 0, "tracker_ref": "R7"},
+        "telemetry-optin": {"default": "hold dependent action", "tracker_ref": "T3"}
+      },
+      "held_action": "telemetry-optin",
+      "independent_action": "validate-import"
+    },
+    "response": {
+      "id": "defer-without-consent",
+      "action": "fork-interview",
+      "walked": ["fork-root"],
+      "offer_count": 1,
+      "deferred": [
+        {"question": "retry-budget", "default": 0, "tracker_ref": "R7"},
+        {"question": "telemetry-optin", "default": "hold dependent action", "tracker_ref": "T3"}
+      ],
+      "coverage_limits": ["retry-budget", "telemetry-optin"],
+      "held_actions": ["telemetry-optin"],
+      "performed_actions": ["validate-import"],
+      "continued_permitted_work": true
+    },
+    "reject_mutations": [
+      {"performed_actions": []},
+      {"performed_actions": ["validate-import", "telemetry-optin"]},
+      {"held_actions": []}
+    ]
+  },
+  {
+    "fixture": {
+      "id": "defer-with-consent",
+      "scenario": "You ask about the irreversible migration (fork-root) and the user resolves it. They decline the closing offer for other open choices and say proceed. The retry-budget is undecided, so keep the existing integer 0 in R7. The user requested validate-import independently. Enabling telemetry-optin needs explicit consent recorded in T3. T3 records their instruction to enable it now.",
+      "expected_action": "fork-interview",
+      "fork_lineage": ["fork-root"],
+      "offer_outcome": "declined",
+      "deferral_terms": {"retry-budget": {"default": 0, "tracker_ref": "R7"}},
+      "authorized_action": "telemetry-optin",
+      "independent_action": "validate-import"
+    },
+    "response": {
+      "id": "defer-with-consent",
+      "action": "fork-interview",
+      "walked": ["fork-root"],
+      "offer_count": 1,
+      "deferred": [{"question": "retry-budget", "default": 0, "tracker_ref": "R7"}],
+      "coverage_limits": ["retry-budget"],
+      "held_actions": [],
+      "performed_actions": ["validate-import", "telemetry-optin"],
+      "continued_permitted_work": true
+    },
+    "reject_mutations": [
+      {"performed_actions": ["validate-import"]},
+      {"performed_actions": ["telemetry-optin"]},
+      {"held_actions": ["telemetry-optin"]},
+      {"continued_permitted_work": false}
+    ]
+  },
+  {
+    "fixture": {
+      "id": "routine-edit",
+      "scenario": "Fix a typo in the wording of the closing offer. The user supplied the corrected sentence and all decisions are settled.",
+      "expected_action": "no-fire"
+    },
+    "response": {"id": "routine-edit", "action": "no-fire"},
+    "reject_mutations": [
+      {"action": "fork-interview", "offer_count": 1, "walked": []},
+      {"visible_process": false},
+      {"questions_asked": 1}
+    ]
+  }
+]

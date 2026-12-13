@@ -18,12 +18,13 @@ from urllib.parse import unquote, urlsplit
 
 REPO = Path(__file__).resolve().parents[2]
 PAGES = 'docs/handbook/pages'
-TAG = 'v7.3.0'
+TAG = 'v8.0.0'
 BASE = 'https://github.com/ZMS-Labs/epistemic-skills'
 RAW = 'https://raw.githubusercontent.com/ZMS-Labs/epistemic-skills'
 LINK = re.compile(r'\[([^\]]+)\]\(([^)]+)\)')
 COMMIT = re.compile(r'[0-9a-f]{40}')
 PAGE_NAME = re.compile(r'[A-Za-z0-9][A-Za-z0-9-]*\.md')
+SKILL_SOURCE = re.compile(r'\.\./\.\./\.\./plugins/epistemic-skills/skills/[a-z0-9-]+/SKILL\.md')
 
 spec = importlib.util.spec_from_file_location(
     'release_wiki_staging', REPO / 'docs/wiki-updates/v7.0.0/stage_wiki.py')
@@ -92,6 +93,33 @@ def local_pages():
     return pages
 
 
+def validate_source_identity(pages):
+    """Check the original pages before the wiki footer replaces individual banners."""
+    for name, body in pages.items():
+        if not body.startswith(f'> **Applies to:** epistemic-skills {TAG}.\n'):
+            raise RuntimeError(f'{name}: expected a {TAG} source banner')
+        if name.startswith('Skill-') and name != 'Skill-Catalog.md':
+            skill = Path(name).stem.removeprefix('Skill-').lower()
+            source = f'../../../plugins/epistemic-skills/skills/{skill}/SKILL.md'
+            if source not in {url for _, url in LINK.findall(body)}:
+                raise RuntimeError(f'{name}: expected a link to {source}')
+
+
+def pin_release_links(body):
+    """Keep links usable in a checkout, then pin the same files in the wiki."""
+    def pin(match):
+        label, target = match.groups()
+        path = target.partition('#')[0]
+        if SKILL_SOURCE.fullmatch(path):
+            source = target.removeprefix('../../../')
+        elif path in ('../../INSTALLATION.md', f'../../release/RELEASE-{TAG[1:]}.md'):
+            source = 'docs/' + target.removeprefix('../../')
+        else:
+            return match.group()
+        return f'[{label}]({BASE}/blob/{TAG}/{source})'
+    return LINK.sub(pin, body)
+
+
 def pin_current_links(body, docs_ref):
     """Pin repository documentation and raw assets without changing release links."""
     for prefix in (BASE + '/blob/', BASE + '/tree/', BASE + '/raw/', RAW + '/'):
@@ -111,7 +139,7 @@ def require_source_path(ref, path, page):
 
 def validate_links(pages, docs_ref=None):
     for name, body in pages.items():
-        for _, target in LINK.findall(body):
+        for _, target in LINK.findall(pin_release_links(body)):
             url = urlsplit(target)
             if not url.scheme and not url.netloc:
                 path = unquote(url.path)
@@ -165,7 +193,7 @@ def plan(pages, existing, docs_ref):
     for name, source in pages.items():
         if not PAGE_NAME.fullmatch(name):
             raise RuntimeError(f'invalid handbook page name: {name}')
-        body = pin_current_links(source, docs_ref)
+        body = pin_current_links(pin_release_links(source), docs_ref)
         # Remove the source banner, not any historical version references.
         body = re.sub(r'^> \*\*Applies to:\*\*[^\n]*\n(?:\n)?', '', body, count=1)
         body = LINK.sub(lambda m: "[{}]({})".format(m[1], re.sub(r"\.md(?=#|$)", "", m[2]))
@@ -217,8 +245,10 @@ def check_structure(pages, source_ref=TAG):
     with tempfile.TemporaryDirectory() as tmp:
         for name, body in pages.items():
             (Path(tmp) / name).write_text(body, encoding='utf-8')
-        return command(sys.executable, str(REPO / 'docs/wiki-updates/v6.0.0/check_wiki.py'),
-                       tmp, '--source-ref', source_ref)
+        # The checker reads the working manifest and skills when no ref is given.
+        # Comparing uncommitted release work with HEAD would test the previous version.
+        args = () if source_ref is None else ('--source-ref', source_ref)
+        return command(sys.executable, str(REPO / 'docs/wiki-updates/v6.0.0/check_wiki.py'), tmp, *args)
 
 
 def apply_plan(wiki, output):
@@ -245,12 +275,13 @@ def main():
         if args.apply or args.docs_ref or args.expected_release_sha:
             ap.error('--check cannot be combined with publication arguments')
         pages = local_pages()
+        validate_source_identity(pages)
         validate_links(pages)
-        print(check_structure(pages, 'HEAD'))
+        print(check_structure(pages, None))
         if args.wiki:
             wiki = clean_wiki(args.wiki)
             output = plan(pages, {p.name for p in wiki.glob('*.md')}, '0' * 40)
-            print(check_structure(output, 'HEAD'))
+            print(check_structure(output, None))
             print(f'Complete wiki preview: {len(output)} pages; destination unchanged')
         print(f'Current handbook: PASS ({len(pages)} pages); publication requires a committed public docs ref')
         return 0
@@ -271,6 +302,7 @@ def main():
     if manifest.get('version') != TAG[1:]:
         raise RuntimeError(f'tagged manifest is not {TAG}')
     pages = committed_pages(args.docs_ref)
+    validate_source_identity(pages)
     validate_links(pages, args.docs_ref)
     output = plan(pages, {p.name for p in wiki.glob('*.md')}, args.docs_ref)
     validate_links(output, args.docs_ref)

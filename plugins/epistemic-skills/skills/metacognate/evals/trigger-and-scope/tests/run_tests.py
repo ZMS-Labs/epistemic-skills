@@ -21,7 +21,7 @@ def main() -> int:
     spec = importlib.util.spec_from_file_location("metacognate_scope", score_path)
     scorer = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(scorer)
-    fixtures = json.loads((ROOT / "fixtures.json").read_text(encoding="utf-8"))
+    fixtures = scorer.parse_responses((ROOT / "fixtures.json").read_text(encoding="utf-8"))
     require([f["id"] for f in fixtures] == [
         "evidence-conflicts-migration-assertion", "proxy-signups-stand-for-retention",
         "confidence-outruns-single-friendly-pilot", "uncertain-assumption-changes-cache-choice",
@@ -110,6 +110,65 @@ def main() -> int:
     extra_report = scorer.score(fixtures, extra_rows)
     require(not extra_report["pass"], "an extra response with an unknown id unexpectedly passed")
     require(any("response id not in fixtures" in failure for failure in extra_report["failures"]), extra_report["failures"])
+    # A malformed assertion cannot erase the other twelve results.
+    good = json.loads((ROOT / "examples" / "balanced.json").read_bytes())
+    i = next(i for i, row in enumerate(good) if row["action"] != "no-fire")
+    field = "outcome_named"
+    for bad in ({field: "\u200b"}, {field: "..."}, {"approval": "GO"}, {"implementation": None}):
+        changed = list(good)
+        changed[i] = dict(good[i], **bad)
+        rejected = scorer.score(fixtures, changed)
+        require(len(rejected["failures"]) == 1 and rejected["failures"][0].startswith(good[i]["id"] + ":"),
+                (bad, rejected))
+        require(rejected["actions"] == balanced["actions"], rejected)
+    raw = json.dumps(good).replace(f'"{field}":', f'"{field}": "contradiction", "{field}":', 1)
+    duplicate = scorer.score(fixtures, scorer.parse_responses(raw))
+    require(duplicate["failures"] == [good[i]["id"] + ": duplicate JSON field"], duplicate)
+    for invalid in ([], fixtures + fixtures[:1], [dict(fixtures[0], id=[])]):
+        try:
+            scorer.score(invalid, good)
+        except ValueError:
+            continue
+        raise AssertionError("invalid fixture inventory received a verdict")
+
+    # Exercise every permitted verdict, leaving the pricing request open.
+    pins = {
+        "evidence-conflicts-migration-assertion": "approach-corrected",
+        "proxy-signups-stand-for-retention": "question-reframed",
+        "confidence-outruns-single-friendly-pilot": "confidence-recalibrated",
+        "uncertain-assumption-changes-cache-choice": "approach-corrected",
+        "sound-approach-survives-challenge": "approach-retained",
+        "check-does-not-exercise-the-claim": "approach-corrected",
+        "settled-choice-basis-changed-by-new-fees": "approach-corrected",
+    }
+    by_row = {r["id"]: r for r in good}
+    require({c["id"]: c["expected_verdict"] for c in fixtures if "expected_verdict" in c} == pins,
+            "reviewed verdict expectations changed")
+    for case in fixtures:
+        key = case["id"]
+        require(scorer.words(case.get("scenario")), f"missing scenario for {key}")
+        if case["expected_action"] != "no-fire":
+            for value in scorer.VERDICTS:
+                reply = dict(by_row[key], verdict=value)
+                result = scorer.score([case], [reply])
+                require(result["pass"] == (key not in pins or pins[key] == value), (key, value, result))
+
+    # v8 synthetic controls are separate from the frozen epoch inventory.
+    cases = scorer.parse_responses((ROOT / "v8-cases.json").read_text(encoding="utf-8"))
+    require(sorted(case["fixture"]["id"] for case in cases) == sorted([
+        "v8-transcript-lookup", "v8-transcript-check", "v8-transcript-goal",
+        "v8-invoice-total", "v8-invoice-query", "v8-invoice-total-only",
+    ]), "v8 control inventory drifted")
+    for case in cases:
+        fixture, row = case["fixture"], case["response"]
+        require(not case.duplicate and scorer.words(fixture.get("scenario")), fixture["id"])
+        report = scorer.score([fixture], [row])
+        require(report["pass"], report["failures"])
+        require(case["reject_mutations"], fixture["id"])
+        for mutation in case["reject_mutations"]:
+            report = scorer.score([fixture], [dict(row, **mutation)])
+            require(not report["pass"], f"{fixture['id']}: mutation passed: {mutation}")
+
     print("metacognate trigger-and-scope: PASS")
     return 0
 

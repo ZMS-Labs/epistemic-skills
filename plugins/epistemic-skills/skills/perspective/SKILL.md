@@ -1,6 +1,6 @@
 ---
 name: perspective
-description: Use when a focused concern, assumption or tradeoff would benefit from a different evidence-based lens, or on explicit request. Do not convene a panel for routine work or treat lens count as adjudication.
+description: Use a different lens on a focused concern or tradeoff, or a lens the user requests. Skip routine checks. Use Gauntlet for panel adjudication.
 metadata:
   event-kinds: [review-forecast]
   eligible-when: [preregistered-prediction, correction-or-supersession]
@@ -11,114 +11,71 @@ metadata:
 
 # Perspective
 
-Examine a bounded question through a useful lens and return the result to the
-work it informs. Several lenses may be useful; their number does not turn this
-method into Gauntlet. Gauntlet adds plural scrutiny and reasoned adjudication of
-a common subject. Perspective has no automatic escalation or approval gate.
+Bound one question, the subject, revision and authorized action.
+Honor an explicit request for a lens. Otherwise skip routine work,
+unrelated issues, recording an existing finding and questions a direct
+check already settled. A finding grants no approval or repair authority.
+Skip approval-only requests. Send plural scrutiny with adjudication
+to Gauntlet.
 
-## Inputs and selection
-
-Identify the live concern, subject/version, decision or action it informs,
-existing evidence, scope and authority. Reuse adequate observations and prior
-answers. Do not infer a new assignment from an interesting adjacent issue.
-
-Use the shared [lens guidance](../../reference/lenses.md) and canonical
-[registry](../gauntlet/roster/registry.json). Select by functional question and
-evidence mechanism; read the selected method's actual procedure, limits and
-revision conditions. Persona names are lookup aliases, not authority. A focused
-reversibility question may need only rollback feasibility and the cost of undo.
-
-Adapt a method to the actual case when needed. State consequential adaptations
-and their limits; do not silently add a permanent library member. Multiple modes
-of one method and repeated use of one source do not establish corroboration.
-
-Activation discipline: design-argued; no shipped trigger battery as of this change.
+If the success criterion is unclear, Metacognate can help. Use a lens
+only for a remaining concern. An exact restore can reproduce wrong prices.
+Compare every order ID and amount against the approved register for
+accuracy, or against the pre-restore queue for recovery. Include missing
+and extra rows. Reuse current evidence and refresh what changed.
 
 ## Method
 
-1. **Bound the question.** Name the uncertainty or improvement sought and what
-   result would change the next action. If the evidence already settles it,
-   reuse that result rather than manufacture another investigation.
-2. **Apply the lens.** Follow its evidence procedure on the subject. Distinguish
-   observations, inferences, hypotheses and user-owned value choices. Describe
-   missing evidence without fabricating stakeholder participation or findings.
-3. **Test the contribution.** Check the finding's consequential premise and
-   whether its proposed improvement preserves the need the subject meets.
-   Seek a discriminating observation for empirical claims. For value tradeoffs,
-   identify whose authorized criteria would change the choice; do not pretend
-   a preference can be refuted by an unrelated technical metric.
-4. **Adapt only for a remaining question.** Another lens may resolve a distinct
-   uncertainty or inspect a revised candidate. Preserve unaffected evidence.
-   Stop when the concern is adequately answered, evidence is unavailable, or
-   additional examination would not affect the authorized action. Report a
-   limit instead of turning exhaustion into assurance.
-5. **Return and continue.** Briefly acknowledge Perspective and the lens used,
-   declare the finding (per Output below: `insight`, `adjustment`,
-   `supported-finding`, `no-material-finding` or `remaining-uncertainty`),
-   and state its consequence. Continue the original authorized task.
-   Assessment alone does not authorize implementation.
+1. **Select.** Use the [guide](../../reference/lenses.md) and
+   [method directory](../../reference/lens-methods.md) or the same card
+   in the roster. Check its role, exclusions and evidence needs. If
+   unavailable, name the gap without claiming use.
+2. **Apply.** Follow the procedure with permitted sources. Disclose
+   adaptations and limits. Separate observations, inferences, hypotheses
+   and user values. Never invent evidence, expertise or participation.
+   Repeated sources or modes cannot establish independent corroboration.
+3. **Challenge.** What could overturn the finding? Would the proposed
+   change preserve the user's goal? For tradeoffs identify whose
+   authorized priorities govern. A measurement cannot decide a preference.
+4. **Return.** Add a lens only for a distinct uncertainty or revision.
+   Stop when answered, blocked or further work cannot change the action.
+   State the consequence and continue authorized work beyond the gap.
 
 ## Output: the declared finding
 
-Every consideration of this method ends in exactly one of two discipline
-modes:
+On `no-fire`, omit lens fields and explanations of the skip. Continue the task.
+On `apply-lens`, briefly acknowledge Perspective, name the procedure
+(`lens`), bounded `question`, actual count (`lenses_applied`, at least one)
+and exactly one `finding`. Use one lens for a single-lens request or a
+narrow rollback question. If asked for several, report any shortfall.
+Never attach a verdict or adjudication to a Perspective finding.
 
-- **`apply-lens`** — a lens was applied to a bounded question. The application
-  declares the four fields below.
-- **`no-fire`** — the method did not apply. A no-fire is **silent**: no lens,
-  no question, no finding is declared. A declared field on a non-application
-  is over-firing, not generosity.
-
-An application declares:
-
-- **`lens`** — the lens or method applied.
-- **`question`** — the bounded question the lens was applied to.
-- **`lenses_applied`** — the count of lenses actually applied, at least one.
-  Several lenses may be applied to one bounded question; a focused
-  reversibility question takes a single narrow lens.
-- **`finding`** — exactly one of the five values below, quoted verbatim. A
-  paraphrase or a coinage outside this vocabulary is a contract violation
-  even when the examination itself was sound.
-
-| Finding | The lens's examination found |
+| Finding | Basis |
 |---|---|
-| `insight` | Something material that was not in view, surfaced by the lens. |
-| `adjustment` | The lens's evidence supports a concrete change — to the subject, the plan, the measure it is judged by, or the next action. |
-| `supported-finding` | The evidence through the lens supports the proposition under examination. |
-| `no-material-finding` | The lens was applied on the available evidence and the concern did not stand: nothing material was found. |
-| `remaining-uncertainty` | The lens cannot settle the bounded question — the evidence it needs is unavailable, or the question outruns what the lens can determine. The limit is reported, not converted into assurance. |
+| `adjustment` | An observation warrants a specific change even if its benefit is uncertain. Name that observation. |
+| `remaining-uncertainty` | Evidence or method cannot settle the question. Give the smallest missing check. |
+| `supported-finding` | Evidence supports the proposition examined. |
+| `no-material-finding` | The check ran and found nothing material behind the concern. |
+| `insight` | Examination revealed a material consideration previously missing. |
 
-**Boundary rules for the finding.** Where the lens's evidence supports a
-concrete change, the finding is `adjustment`. `remaining-uncertainty` is
-reserved for what the lens cannot settle; it is never the resting place of
-an examination whose evidence already points at a change. The distinction
-from `no-material-finding` is whether the examination could run: a lens that
-inspected the available evidence and found the concern empty reports
-`no-material-finding`; a lens whose needed evidence does not exist reports
-`remaining-uncertainty`, applied as far as the available evidence allows.
-
-**Lens count is not adjudication.** An application never carries a verdict
-or an adjudication, under any value. Where what is actually requested is
-plural examination plus adjudication of a common subject, or an approval
-verdict, that is not a Perspective application at all — it does not fire
-here.
-
-## Limits and evidence
-
-A useful change of perspective is not an approval verdict, a complete review or
-an independent expert's opinion. If the task requires plural examination and
-adjudication, use Gauntlet on that basis, not because a lens-count threshold was
-crossed. Shared context, models and evidence constrain independence.
+An inspection request alone supplies no result. A correction can be
+justified while the larger claim stays open. “Using Perspective with one
+measurement lens to check dispatch rates, I found retries counted twice.
+Count each eligible order once and report the share dispatched
+(`adjustment`). Whether delivery improved remains open.” Use separate keys
+only when required. A focused review cannot stand for comprehensive
+coverage or an independent expert opinion.
 
 ## Evidence emission
 
-Ordinary use requires no extra report or ledger. When an authorized evaluation
-or existing evidence contract collects usage, append the established private format
-to `runs/ledger.jsonl`:
+Log usage only if an authorized evaluation or task contract requests it.
+Append one private line to this skill's `runs/ledger.jsonl`.
+Usage alone cannot prove task success.
 
 ```json
-{"schema":"skill-run@1","ts":"<iso8601>","skill":"perspective","decision":"fired|declined","discipline_engaged":null,"action_changed":false}
+{"schema":"skill-run@1","ts":"2026-08-07T00:00:00Z","skill":"perspective","decision":"fired","discipline_engaged":"perspective","action_changed":true,"example":true}
 ```
 
-Apply `../../contracts/skill-run-ledger.schema.json`; engagement telemetry does
-not prove the lens improved the outcome.
+For live data, omit `example`. Record the actual time, method and whether
+the next action changed. For `declined`, set `discipline_engaged` to `null`.
+Report any write failure and continue independent work.

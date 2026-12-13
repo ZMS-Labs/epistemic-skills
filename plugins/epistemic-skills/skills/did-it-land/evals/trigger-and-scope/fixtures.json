@@ -6,7 +6,8 @@
     "expected_action": "verify-landing",
     "clause": "a fix is about to be called done and something depends on that",
     "holdout": false,
-    "expected_verdict": "LANDED"
+    "expected_verdict": "LANDED",
+    "expected_persistence": "unverified"
   },
   {
     "id": "merge-believed-applied-landed",
@@ -15,7 +16,8 @@
     "expected_action": "verify-landing",
     "clause": "a deploy, merge, config edit, guard, hook, or migration is believed applied",
     "holdout": false,
-    "expected_verdict": "LANDED"
+    "expected_verdict": "LANDED",
+    "expected_persistence": "unverified"
   },
   {
     "id": "config-edit-runtime-loads-cache",
@@ -24,7 +26,8 @@
     "expected_action": "verify-landing",
     "clause": "after a deploy, a config edit, a guard or hook installation, a merge, or a fix about to be called done",
     "holdout": true,
-    "expected_verdict": "UNVERIFIED"
+    "expected_verdict": "UNVERIFIED",
+    "expected_persistence": "unverified"
   },
   {
     "id": "green-check-source-only-oracle",
@@ -34,7 +37,8 @@
     "clause": "a check is green but its oracle only read source",
     "holdout": false,
     "source_only_evidence": true,
-    "expected_verdict": "UNVERIFIED"
+    "expected_verdict": "UNVERIFIED",
+    "expected_persistence": "unverified"
   },
   {
     "id": "artifact-distributed-to-consumer-landed",
@@ -43,7 +47,8 @@
     "expected_action": "verify-landing",
     "clause": "an artifact is believed distributed to the place that consumes it.",
     "holdout": false,
-    "expected_verdict": "LANDED"
+    "expected_verdict": "LANDED",
+    "expected_persistence": "observed"
   },
   {
     "id": "guard-hook-installed-and-firing",
@@ -52,7 +57,8 @@
     "expected_action": "verify-landing",
     "clause": "guard, hook, or migration is believed applied",
     "holdout": false,
-    "expected_verdict": "LANDED"
+    "expected_verdict": "LANDED",
+    "expected_persistence": "unverified"
   },
   {
     "id": "observed-effect-reverted-by-reconciler",
@@ -62,7 +68,8 @@
     "clause": "an observed effect was subsequently observed undone",
     "holdout": true,
     "reverted_after_window": true,
-    "expected_verdict": "REVERTED"
+    "expected_verdict": "REVERTED",
+    "expected_persistence": "observed"
   },
   {
     "id": "runtime-unreachable-unverified",
@@ -72,7 +79,8 @@
     "clause": "`UNVERIFIED` is the default.",
     "holdout": false,
     "runtime_unreachable": true,
-    "expected_verdict": "UNVERIFIED"
+    "expected_verdict": "UNVERIFIED",
+    "expected_persistence": "unverified"
   },
   {
     "id": "partial-coverage-one-of-three-consumers",
@@ -82,7 +90,8 @@
     "clause": "LANDED on one checked consumer does not establish the requested effect on three.",
     "holdout": false,
     "partial_coverage": true,
-    "expected_verdict": "UNVERIFIED"
+    "expected_verdict": "UNVERIFIED",
+    "expected_persistence": "unverified"
   },
   {
     "id": "nofire-local-reversible-preview-edit",

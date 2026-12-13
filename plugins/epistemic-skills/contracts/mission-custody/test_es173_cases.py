@@ -1123,6 +1123,13 @@ def test_refuter_fa_transient_crossing_discharges_loudly(workspace: Path) -> Non
     ws = workspace / "lib"
     a = _raise_sibling_marker(ws)
     (ws / "shared.txt").write_text("alpha-1", encoding="utf-8")  # revert
+    before = a.status()
+    preview = a.check_resume()
+    check("FA-check-cannot-report-a-finished-discharge",
+          preview["result"] == "attention" and preview["checkpoint_pending"]
+          and preview["artifacts"][0]["state"] == "matched"
+          and preview["unresolved_verdicts"] == ["DRIFT-SIBLING:shared.txt"]
+          and a.status() == before)
     findings = a.resume()
     check("FA-resume-returns-discharge",
           findings == ["SIBLING-DISCHARGED:shared.txt"])

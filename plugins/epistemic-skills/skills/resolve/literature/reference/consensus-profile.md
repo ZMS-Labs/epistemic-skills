@@ -64,6 +64,8 @@ chunks (Enterprise-only).
 2. Only when an actual research task needs a runtime probe and capacity is
    authorized, run a cheap known-answer query; record response shape, filters,
    auth/rate-limit behavior. Schema-only maintenance needs no research run.
-3. Rewrite this profile (dated, "re-check live" header retained).
-4. Record source observations through the canonical repository workflow.
-   Push, publication and cache deployment require their own authority.
+3. Record observations in the task record. Only update this profile within
+   authorized repository maintenance. Retain dated observations and the
+   "re-check live" header.
+4. Commit, push, publication and cache deployment each require authority
+   covering that action.

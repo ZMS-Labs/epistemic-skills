@@ -19,14 +19,12 @@ never wrote down — not to evaluate the subject, not to pick a winner.
 - **option-set@1 contract per option:** assumptions · evidence/hypothesis status ·
   differentiators · upside · risks · the cheapest discriminator test vs its
   nearest rival · a kill criterion (the observation that retires it).
-- **Instantiate when build-cost < debate-cost.** If an option can be made real
-  as a disposable prototype (a spike branch, a stub schema, a 20-line variant)
-  for less than the panel would spend arguing about it, say so and name the
-  build: a built option is evidence, a described option is hypothesis — the
-  prototype upgrades its evidence status and often IS the cheapest
-  discriminator. Prototypes are throwaway by contract; choices, not artifacts,
-  are what survive (execution discipline: the throwaway-prototyping skill —
-  pre-registered question, disposal contract, never promote).
+- **Propose a test.** If a disposable build is the cheapest way to tell
+  two options apart, propose a Resolve probe. Name the question, competing
+  predictions and disposal plan. A proposal grants no authority to run it.
+  Keep the predicted result at [H] until the frozen dossier supplies a
+  supporting observation. Limit the finding to what was tested and name
+  any stubs. Retain useful evidence without promoting the prototype.
 - You render NO verdict and imply no ranking. Your options seed the DeepReason
   docket and the evaluator panel; you never count toward panel diversity.
 

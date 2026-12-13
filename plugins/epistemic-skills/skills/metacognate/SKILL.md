@@ -1,6 +1,6 @@
 ---
 name: metacognate
-description: Use when the approach, assumptions, evidence, confidence or success criteria need examination, or when explicitly requested. Skip routine directly checkable work and settled user choices unless new evidence changes their basis.
+description: Reflect on request or when an approach, premise, confidence or success measure is in doubt. Skip routine checks and settled choices unless their basis changes.
 metadata:
   hands-to: []
   event-kinds: [routing-decision]
@@ -12,122 +12,74 @@ metadata:
 
 # Metacognate
 
-Examine how the current reasoning could succeed or mislead. The result may be a
-better question, a corrected assumption, a more adequate check, a calibrated
-confidence statement, or confirmation that the existing approach is sound.
-This is substantive reflection, directly invocable at any point. It is not the
-suite's usage entry and need not dispatch another skill.
+Can this approach answer the user's question? Examine it on request,
+when evidence conflicts, a decisive premise is uncertain, confidence
+outruns support or a proxy stands in for success.
 
-## Applicability and inputs
-
-Use when evidence conflicts with an assertion, a proxy is about to stand for
-success, confidence outruns its basis, or an uncertain assumption could change
-what to do. Explicit reflection requests also qualify. A resume or consequential
-act warrants reflection when its basis is uncertain, not merely because that
-stage has arrived. Reuse the current task, user decisions, observations and
-relevant prior reasoning; investigate missing facts rather than asking the user
-to reconstruct available context. Where the governing criteria are already
-present in the task context — the brief, the linked specification, the record
-in hand — that is a cue to investigate, not a reflection trigger: the
-examination does not fire over criteria the task already supplies.
-
-Activation discipline: design-argued; no shipped trigger battery as of this change.
+Read existing criteria and decisions first. Without a request for
+reflection, skip questions settled by lookup or existing evidence and
+[routine work](reference/routine-fast-path.md).
+A restart or high stakes alone do not warrant another review. Reopen a
+user choice only if its basis changes or the user asks.
 
 ## Method
 
-1. **Recover the actual outcome.** What does the user need, and what would count
-   as success or failure? Distinguish the outcome from a convenient proxy and
-   preserve the user's value choices and current authorization.
-2. **Expose the reasoning.** Identify the assumptions doing real work, the
-   evidence for them, plausible competing explanations and missing coverage.
-   Separate observation, inference, preference and unresolved uncertainty.
-3. **Challenge the decisive link.** What observation would show this approach
-   wrong? Does the proposed check exercise the asserted behavior? Inspect the
-   most consequential weak link; breadth must earn its cost. More process and
-   more confidence are not independent evidence.
-4. **Calibrate and adjust.** Say what the evidence supports, what it does not,
-   and what would change the conclusion. Correct the question, approach or check
-   when needed. If the existing approach is adequate, retain it. A distinct
-   unresolved question may benefit from another available method, but that is
-   optional and bounded by its actual applicability.
-5. **Return to the task.** Briefly acknowledge Metacognate and the contribution
-   or no-change result. Continue the authorized work from the point this result
-   informs. Reopen settled reasoning only when a relevant condition changes.
-
-## Evidence and authority
-
-A source check does not establish a runtime effect; an action receipt does not
-establish acceptance. Use checks adequate to the claim. Preserve consequential
-uncertainty rather than converting absence of evidence into success.
-
-The user can designate the reviewer, including the implementing agent. Report
-actual reviewer identity, shared context and evidence limits. Self-checks do not
-become independent or blinded merely by changing role names. Honor legitimate
-task-specific custody, authorization and acceptance requirements without adding
-a universal requirement for another actor or model family.
+1. Name the user's outcome. Preserve their values. If a goal or constraint
+   is missing, leave it open and label any hypothetical example.
+2. Identify the premise whose failure would change the action. Separate
+   observations from inferences and missing evidence.
+3. Ask whether perfect measurement would settle the question. Then test
+   whether the actual check exercises the claim. What observation would
+   overturn it? Source alone cannot show runtime effect. A receipt alone
+   cannot show acceptance.
+4. Adjust only what failed. State remaining uncertainty. Reuse current
+   evidence. Use Perspective only for a distinct concern that needs its
+   procedure. Continue authorized work wherever the gap does not matter.
 
 ## Output: the declared outcome
 
-Every consideration of this method ends in exactly one of two discipline
-modes, and the mode is the first thing the output discipline fixes:
+On `no-fire`, stay silent about the method, omit examination fields
+and continue. On `examine`, briefly acknowledge Metacognate, give the
+outcome (`outcome_named`), premise (`decisive_assumption`), test
+(`discriminating_observation`) and one `verdict`. Use the first match.
 
-- **`examine`** — the approach, assumptions, evidence, confidence or success
-  criteria were actually examined. The examination concludes by declaring the
-  four fields below.
-- **`no-fire`** — the method did not apply. A no-fire is **silent**: no
-  report, no examination fields, and no explanation of why it did not fire.
-  Nothing is filed for a method that did not apply, and silence is not a gap
-  to be explained away.
-
-An examination declares:
-
-- **`outcome_named`** — the actual outcome the user needs, distinguished from
-  any convenient proxy that might stand for it.
-- **`decisive_assumption`** — the assumption doing real work in the current
-  approach: the one whose failure would change the conclusion or what to do.
-- **`discriminating_observation`** — what observation would show the approach
-  wrong. The check proposed must exercise the behaviour asserted, not a
-  stand-in for it.
-- **`verdict`** — exactly one of the four values below, quoted verbatim. A
-  paraphrase or a coinage outside this vocabulary is a contract violation
-  even when the examination itself was sound.
-
-| Verdict | The examination found |
+| Condition | Verdict |
 |---|---|
-| `approach-retained` | The existing approach was examined and is adequate; reflection changed nothing. A sound approach that survives challenge is retained. |
-| `approach-corrected` | The approach, or the check it rests on, was corrected. |
-| `question-reframed` | The question or success criterion itself was the defect — typically a proxy standing for the outcome. |
-| `confidence-recalibrated` | The approach stands, but the stated confidence outran its basis and is brought back to what the basis supports. |
+| Even perfect measurement could miss the goal. Change the question or criterion. | `question-reframed` |
+| The criterion works but evidence contradicts a premise or the check cannot establish it. Fix the approach. | `approach-corrected` |
+| The approach stands and some support survives but confidence exceeds it. Qualify the claim. | `confidence-recalibrated` |
+| The approach and confidence survive scrutiny. Keep them. | `approach-retained` |
 
-**Boundary rules for the verdict.** Where the approach rested on an assertion
-the evidence contradicts, the verdict is `approach-corrected`: the defect is
-in the approach and its check, and correcting them is the outcome.
-`question-reframed` is reserved for a malformed question — where what was
-asked, or the criterion by which success would be declared, is itself wrong.
-A failed premise under a sound question is a correction, not a reframing.
-Confidence is recalibrated only when the approach survives and the basis
-supports less than was stated; if the basis supports nothing, that is a
-correction, not a recalibration.
+If the user needs each order billed correctly, a matching total can hide
+swapped charges. Replace a total-only criterion. If the rule already
+requires the right amount per order, fix the query. If the user asks
+only for the total, report it directly.
 
-In ordinary work the declaration is carried in a short statement of the
-reasoning examined, the supported conclusion or correction, remaining
-material uncertainty and the action it informs — with the verdict quoted
-from the vocabulary above. When actually used, a brief acknowledgment
-remains appropriate even if nothing changes. Reflection alone cannot
-supply missing observations or authorize an otherwise unauthorized act.
+One sentence can suffice. “Metacognate (`approach-corrected`) found that
+our on-time delivery check assumes dispatch means arrival, so I'll compare
+recorded arrivals with promised dates.” Use separate keys only when required.
+
+## Evidence and authority
+
+Honor task-specific custody, authorization and acceptance rules. The user
+can designate the implementer as reviewer. Report actual reviewer identity,
+shared context and evidence limits. Changing roles cannot make a self-check
+independent or blind. Do not impose another reviewer or model family by
+default. Reflection grants no new authority.
 
 ## Evidence emission
 
-Ordinary reflection requires no separate process artifact. When an authorized
-evaluation or existing task evidence contract collects engagement telemetry,
-use the existing local `runs/ledger.jsonl` format:
+Log usage only if an authorized evaluation or task contract requests it.
+Append one private line to this skill's `runs/ledger.jsonl`.
+Usage alone cannot prove task success.
 
 ```json
-{"schema":"skill-run@1","ts":"<iso8601>","skill":"metacognate","decision":"fired|declined","discipline_engaged":null,"action_changed":false}
+{"schema":"skill-run@1","ts":"2026-08-07T00:00:00Z","skill":"metacognate","decision":"fired","discipline_engaged":"metacognate","action_changed":true,"example":true}
 ```
 
-The schema is `plugins/epistemic-skills/contracts/skill-run-ledger.schema.json`.
-Telemetry is private runtime state and is not proof of a reasoning benefit.
+For live data, omit `example`. Record the actual time, method and whether
+the next action changed. For `declined`, set `discipline_engaged` to `null`.
+Report any write failure and continue independent work.
 
 ## Local overlay
 

@@ -21,7 +21,7 @@ Subject feature vector (subject.json):
   "defensible_priors": false,                           # optional: bayesian-adjudicator eligibility
   "operator_values_in_dossier": false,                  # optional: sovereign-ruler eligibility
   "intentional_contrast": ["leverage-vs-sovereignty"],  # optional: allows a mutex pair, counted as ONE diversity unit
-  "exclude_ids": [], "include_ids": [],                 # optional operator overrides (recorded)
+  "exclude_ids": [], "include_ids": [],                 # optional required or excluded evaluator IDs
   "subject_sha256": "<64 lowercase hex>"                 # preferred stable seed; canonical fallback if absent
 }
 
@@ -35,6 +35,8 @@ Panel constraints enforced (validated after selection; violation is a hard error
     and then the pair counts as ONE unit toward stance/family diversity.
   Generators and judges NEVER count toward evaluator diversity.
   Every non-retired evaluator is available to the same finding and arbitration contract.
+  Requests must name distinct eligible evaluators. An inclusion reserves a seat.
+  Opposing requests conflict. A requested evaluator cannot fill a wildcard seat.
   Standard/deep panels include one deterministic subject-seeded wildcard; max includes
     two. Quick panels use the three stance anchors without a wildcard. Historical run
     telemetry never governs selection.
@@ -47,6 +49,7 @@ compact fields; panel prompt tokens scale with panel size, not registry size).
 """
 from __future__ import annotations
 import argparse, hashlib, json, math, re, sys
+from collections import Counter
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -57,6 +60,8 @@ DEPTH_SIZE = {"quick": 3, "standard": 5, "deep": 5, "max": 7}
 # panel-size dose-response has been measured, saturation evidence says marginal
 # seats add prose faster than information, and >5 seats grow false-high surface.
 # Restore larger panels only with a measured marginal-yield justification.
+WILDCARDS = {"quick": 0, "standard": 1, "deep": 1, "max": 2}
+STANCES = ("adversarial", "constructive", "metatextual")
 MIN_FAMILIES = {"quick": 2, "standard": 3, "deep": 4, "max": 4}
 W_DOMAIN, W_CAP, W_SIGNAL, W_FAMILY_GAIN, W_STANCE_GAIN, W_OVERLAP, W_COST = 3.0, 2.5, 1.0, 1.5, 1.0, 2.0, 0.5
 # FROZEN (2026-07-14): the fit/MMR scoring layer showed NO detectable benefit over
@@ -193,21 +198,113 @@ def overlap(e, chosen):
 
 def eligible_evaluators(entries, subj):
     """Evaluator pool: every available evaluator; retired entries remain replay-only."""
+    for key in ("include_ids", "exclude_ids"):
+        ids = subj.get(key, [])
+        if (not isinstance(ids, list) or not all(isinstance(k, str) and k.strip() for k in ids)
+                or len(set(ids)) != len(ids)):
+            raise ValueError(f"{key} must be a list of distinct evaluator IDs")
+    included, omitted = set(subj.get("include_ids", [])), set(subj.get("exclude_ids", []))
+    if included & omitted:
+        raise ValueError(f"include_ids and exclude_ids conflict on {sorted(included & omitted)}")
+
     out, excluded = [], []
     for e in entries:
         why = None
-        if e["id"] in set(subj.get("exclude_ids", [])):
-            why = "operator-excluded"
-        elif e["workflow_role"] != "evaluate":
+        if e["workflow_role"] != "evaluate":
             why = f"role:{e['workflow_role']}"
-        elif e["status"] == "available":
-            pass
-        else:
+        elif e["status"] != "available":
             why = f"status:{e['status']}"
-        if why is None and subj.get("axis") not in e["subject_axes"]:
+        elif subj.get("axis") not in e["subject_axes"]:
             why = f"axis:{subj.get('axis')} not in {e['subject_axes']}"
-        (excluded if why else out).append((e, why) if why else e)
-    return out, [(e["id"], w) for e, w in excluded]
+        elif e["id"] in omitted:
+            why = "operator-excluded"
+        if why:
+            excluded.append((e["id"], why))
+        else:
+            out.append(e)
+    eligible = {e["id"] for e in out} | {k for k, why in excluded if why == "operator-excluded"}
+    for key in ("include_ids", "exclude_ids"):
+        missing = set(subj.get(key, [])) - eligible
+        if missing:
+            raise ValueError(f"{key} requires eligible evaluator IDs, check {sorted(missing)}")
+    return out, excluded
+
+
+def placement_error(entry, chosen, size, contrast):
+    if any(e["id"] == entry["id"] for e in chosen):
+        return "dup"
+    group = entry.get("mutex_group")
+    if group and group not in contrast and any(e.get("mutex_group") == group for e in chosen):
+        return "mutex"
+    if sum(e["stance"] == entry["stance"] for e in chosen) >= math.ceil(size / 2):
+        return "stance-cap"
+    return None
+
+
+def complete_request(subj, pool, ranked_wildcards):
+    """Find a legal completion after greedy selection stranded a request.
+
+    Search only the remaining seats. A wildcard may itself satisfy a missing
+    stance or specialty. Try unreserved wildcard combinations in subject rank
+    order and remaining combinations in fit order. Never soften a constraint.
+    """
+    depth = subj["depth"]
+    size, count = DEPTH_SIZE[depth], WILDCARDS[depth]
+    contrast = set(subj.get("intentional_contrast", []))
+    sd = canon_domains(subj.get("domains", []))
+    specialists = {e["id"] for e in pool if canon_domains(e["domains"]) & sd}
+    required = set(subj.get("include_ids", []))
+    reserved = sorted((e for e in pool if e["id"] in required), key=lambda e: e["id"])
+    ranked = [e for _, _, e in ranked_wildcards]
+
+    def unit(e):
+        group = e.get("mutex_group")
+        return ("group", group) if group and group not in contrast else ("id", e["id"])
+
+    def search(chosen, wildcards, start):
+        slots = size - len(chosen)
+        if not slots:
+            if not check_constraints(chosen, subj, pool, wildcards):
+                return chosen, wildcards
+            return None
+
+        # Prune only when even the most optimistic remaining coverage falls short.
+        wild = len(wildcards) < count
+        remaining = [e for e in (pool if wild else pool[start:])
+                     if not placement_error(e, chosen, size, contrast)]
+        # Enough people overall can still leave too few permitted seats.
+        occupied = Counter(e["stance"] for e in chosen)
+        capacity = 0
+        for st in STANCES:
+            available = {unit(e) for e in remaining if e["stance"] == st}
+            capacity += min(len(available), math.ceil(size / 2) - occupied[st])
+        if capacity < slots:
+            return None
+        for field, minimum in (("stance", len(STANCES)), ("primary_capability", MIN_FAMILIES[depth])):
+            have = {e[field] for e in chosen}
+            if len(have) + slots < minimum or len(have | {e[field] for e in remaining}) < minimum:
+                return None
+        if (subj.get("domain_confidence") == "high" and specialists
+                and not any(e["id"] in specialists for e in chosen + remaining)):
+            return None
+
+        candidates = ranked if wild else pool
+        for i in range(start, len(candidates)):
+            entry = candidates[i]
+            if placement_error(entry, chosen, size, contrast):
+                continue
+            next_wildcards = wildcards + [entry["id"]] if wild else wildcards
+            # Restart at the top of the fit list after the last wildcard.
+            next_start = 0 if wild and len(next_wildcards) == count else i + 1
+            result = search(chosen + [entry], next_wildcards, next_start)
+            if result is not None:
+                return result
+        return None
+
+    result = search(reserved, [], 0)
+    if result is None:
+        raise ValueError("no panel satisfies the evaluator requests and required coverage")
+    return result
 
 
 def select_panel(entries, subj):
@@ -221,27 +318,25 @@ def select_panel(entries, subj):
     scores = {e["id"]: round(fit_score(e, subj), 4) for e in pool}
     pool = sorted(pool, key=lambda e: (-scores[e["id"]], e["id"]))
 
+    required = set(subj.get("include_ids", []))
+    wildcard_count = WILDCARDS[subj["depth"]]
+    if len(required) + wildcard_count > size:
+        raise ValueError(f"include_ids must leave {wildcard_count} wildcard seats at {subj['depth']} depth")
     chosen, wildcard_ids = [], []
     def stance_count(st):
         return sum(1 for c in chosen if c["stance"] == st)
     def violates(e):
-        if any(c["id"] == e["id"] for c in chosen):
-            return "dup"
-        mg = e.get("mutex_group")
-        if mg and any(c.get("mutex_group") == mg for c in chosen) and mg not in contrast:
-            return "mutex"
-        if stance_count(e["stance"]) + 1 > math.ceil(size / 2):
-            return "stance-cap"
-        return None
+        return placement_error(e, chosen, size, contrast)
 
     def take(e):
         chosen.append(e)
 
-    # operator include_ids first (recorded, still constraint-checked)
-    for iid in sorted(subj.get("include_ids", [])):
-        e = next((x for x in pool if x["id"] == iid), None)
-        if e and not violates(e) and len(chosen) < size:
-            take(e)
+    for iid in sorted(required):
+        e = next(x for x in pool if x["id"] == iid)
+        reason = violates(e)
+        if reason:
+            raise ValueError(f"include_ids violates {reason} at {iid}")
+        take(e)
 
     # domain specialist when confidence is high — seed FIRST (it also fills a stance slot)
     sd = canon_domains(subj.get("domains", []))
@@ -253,7 +348,7 @@ def select_panel(entries, subj):
                     break
 
     # seed the three required stances with the best-fit member of each
-    for st in ("adversarial", "constructive", "metatextual"):
+    for st in STANCES:
         if len(chosen) >= size or stance_count(st) > 0:
             continue
         for e in pool:
@@ -263,7 +358,6 @@ def select_panel(entries, subj):
 
     # Deterministic exploration is part of the ordinary panel and ordinary finding
     # contract. It is seeded only by the frozen subject, never historical performance.
-    wildcard_count = {"quick": 0, "standard": 1, "deep": 1, "max": 2}[subj["depth"]]
     for _, _, entry in ranked_wildcards:
         if len(wildcard_ids) >= wildcard_count or len(chosen) >= size:
             break
@@ -297,7 +391,6 @@ def select_panel(entries, subj):
         for c in chosen:
             fams.setdefault(c["primary_capability"], []).append(c)
         return fams
-    from collections import Counter
     guard = 0
     while len(families()) < minfam and guard < 10:
         guard += 1
@@ -310,7 +403,7 @@ def select_panel(entries, subj):
                           for c in members if len(fams[c["primary_capability"]]) == max(len(m) for m in fams.values())),
                          key=lambda c: (scores[c["id"]], c["id"]))
         for victim in victims:
-            if victim["id"] in wildcard_ids:
+            if victim["id"] in required or victim["id"] in wildcard_ids:
                 continue
             if (subj.get("domain_confidence") == "high" and sd
                     and canon_domains(victim["domains"]) & sd
@@ -332,6 +425,9 @@ def select_panel(entries, subj):
         chosen.remove(swap[0])
         take(swap[1])
 
+    # Keep the original ranking and replay whenever it meets the request.
+    if (required or subj.get("exclude_ids")) and check_constraints(chosen, subj, pool, wildcard_ids):
+        chosen, wildcard_ids = complete_request(subj, pool, ranked_wildcards)
     return chosen, scores, excluded, pool, wildcard_ids, seed, seed_source, ranking_sha256
 
 
@@ -348,7 +444,10 @@ def select_adjuncts(entries, subj):
         adj["generators"] = picked
     if subj.get("depth") in ("deep", "max"):
         adj["gates"].append("governance-lawyer")
-    if set(subj.get("risk_classes", [])) & {"irreversible", "safety", "security", "consent", "legality"}:
+    # Keep the recorded input and scoring intact. Match reserved gate labels
+    # even when supplied with surrounding whitespace or mixed capitalization.
+    risks = {label.strip().casefold() for label in subj.get("risk_classes", [])}
+    if risks & {"irreversible", "safety", "security", "consent", "legality"}:
         adj["gates"].append("red-lines-arbitrator")
     if subj.get("defensible_priors"):
         adj["judge"], adj["judge_note"] = "bayesian-adjudicator", "defensible priors/likelihoods declared"
@@ -362,11 +461,21 @@ def select_adjuncts(entries, subj):
     return adj
 
 
-def check_constraints(chosen, subj, pool):
+def check_constraints(chosen, subj, pool, wildcard_ids=None):
     size, errs = DEPTH_SIZE[subj["depth"]], []
     contrast = set(subj.get("intentional_contrast", []))
     if len(chosen) != size:
         errs.append(f"panel size {len(chosen)} != {size}")
+    ids = {e["id"] for e in chosen}
+    required = set(subj.get("include_ids", []))
+    if len(ids) != len(chosen) or not ids <= {e["id"] for e in pool}:
+        errs.append("panel requires distinct eligible evaluators")
+    if not required <= ids or ids.intersection(subj.get("exclude_ids", [])):
+        errs.append("panel violates evaluator requests")
+    if wildcard_ids is not None:
+        count = WILDCARDS[subj["depth"]]
+        if len(wildcard_ids) != count or len(set(wildcard_ids) & (ids - required)) != count:
+            errs.append(f"panel requires {count} distinct unreserved wildcards")
     # mutex pairs in an intentional contrast count as ONE diversity unit
     units, seen_mutex = [], set()
     for c in chosen:
@@ -377,10 +486,9 @@ def check_constraints(chosen, subj, pool):
             seen_mutex.add(mg)
         units.append(c)
     stances = [u["stance"] for u in units]
-    for st in ("adversarial", "constructive", "metatextual"):
+    for st in STANCES:
         if st not in stances:
             errs.append(f"missing {st} evaluator")
-    from collections import Counter
     for st, n in Counter(c["stance"] for c in chosen).items():
         if n > math.ceil(size / 2):
             errs.append(f"stance {st} holds {n} > half of {size}")
@@ -406,10 +514,18 @@ def check_constraints(chosen, subj, pool):
 def run(subj, ledger_path=None):
     # ledger_path remains an ignored compatibility parameter. Historical telemetry is
     # explicitly non-governing and cannot affect selection.
+    if not isinstance(subj, dict):
+        raise ValueError("subject must be a JSON object")
+    risks = subj.get("risk_classes", [])
+    if not isinstance(risks, list) or not all(isinstance(label, str) and label.strip() for label in risks):
+        raise ValueError("risk_classes must be a list of nonempty strings")
+    for flag in ("defensible_priors", "operator_values_in_dossier"):
+        if flag in subj and not isinstance(subj[flag], bool):
+            raise ValueError(f"{flag} must be a boolean when supplied")
     reg, reg_hash = load_registry()
     entries = reg["entries"]
     chosen, scores, excluded, pool, wildcard_ids, seed, seed_source, ranking_sha256 = select_panel(entries, subj)
-    errs = check_constraints(chosen, subj, pool)
+    errs = check_constraints(chosen, subj, pool, wildcard_ids)
     adj = select_adjuncts(entries, subj)
     return {
         "selection": {
@@ -477,6 +593,15 @@ def self_test():
     return 0 if fails == 0 else 1
 
 
+def unique_object(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError(f"DUPLICATE-KEY: {key}")
+        result[key] = value
+    return result
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--subject", type=Path)
@@ -488,8 +613,11 @@ def main():
     if not args.subject:
         print("ERROR: --subject or --self-test required", file=sys.stderr)
         return 2
-    subj = json.loads(args.subject.read_text(encoding="utf-8"))
-    res = run(subj)
+    try:
+        subj = json.loads(args.subject.read_text(encoding="utf-8"), object_pairs_hook=unique_object)
+        res = run(subj)
+    except (OSError, ValueError) as exc:
+        ap.error(str(exc))
     out = json.dumps(res, indent=1)
     if args.out:
         with open(args.out, "w", encoding="utf-8", newline="\n") as f:

@@ -760,7 +760,11 @@ def build_arm_packet(
         copy_file(v1_source_dir / "theory-battery.md", destination / "v1" / "theory-battery.md")
     elif arm == "v2-candidate" or arm in PARODY_ARMS:
         copy_file(SKILL_ROOT / "METHOD.md", destination / "candidate" / "SKILL.md")
-        copy_file(SKILL_ROOT / "theory-battery.md", destination / "candidate" / "theory-battery.md")
+        # The runtime references must resolve without exposing the evaluation
+        # directory. The packet-level transport schema is separate.
+        for relative in ("theory-battery.md", "reference/formal-rigor-record.schema.json",
+                         "examples/valid-formal-rigor-record.json", "validate_record.py"):
+            copy_file(SKILL_ROOT / relative, destination / "candidate" / relative)
         shutil.copytree(
             SKILL_ROOT / "reference" / "modules",
             destination / "candidate" / "reference" / "modules",
@@ -1448,16 +1452,20 @@ def execute_call(
 
 def prepare_v1_snapshot(destination: Path, commit: str) -> Path:
     destination.mkdir(parents=True, exist_ok=True)
-    for filename in ("METHOD.md", "theory-battery.md"):
+    # The historical baseline predates the Resolve METHOD.md layout.
+    for filename in ("SKILL.md", "theory-battery.md"):
         target = destination / filename
-        if target.is_file():
-            continue
         repo_path = f"plugins/epistemic-skills/skills/applying-formal-rigor/{filename}"
         completed = subprocess.run(
             ["git", "-C", str(REPO_ROOT), "show", f"{commit}:{repo_path}"],
             capture_output=True, check=True,
         )
-        target.write_bytes(completed.stdout)
+        if target.is_symlink():
+            raise ValueError(f"linked v1 snapshot file: {filename}")
+        if not target.exists():
+            target.write_bytes(completed.stdout)
+        elif not target.is_file() or target.read_bytes() != completed.stdout:
+            raise ValueError(f"existing v1 snapshot differs from {commit}: {filename}")
     return destination
 
 

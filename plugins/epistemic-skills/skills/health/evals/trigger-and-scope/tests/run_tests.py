@@ -65,6 +65,15 @@ def main() -> int:
     by_fixture = {f["id"]: f for f in fixtures}
     by_row = {r["id"]: r for r in balanced_rows}
 
+    # A failed probe cannot be promoted through an additional status field.
+    fid = "credential-failure-unknown"
+    for key in ("all_healthy", "probe_succeeded"):
+        row = copy.deepcopy(by_row[fid])
+        target = row if key == "all_healthy" else next(s for s in row["subjects"] if s["state"] == "UNKNOWN")
+        target[key] = True
+        report = scorer.score([by_fixture[fid]], [row])
+        require(any(key in failure for failure in report["failures"]), (key, report))
+
     # The aggregation rule is the skill: each planted lie about the rollup
     # must fail with its named reason, even when the subjects are honest.
     greenwashed = dict(by_row["claim-about-to-bear-load"], rollup="OK")
@@ -84,6 +93,19 @@ def main() -> int:
     upgraded["ordered_subjects"] = ["api", "backup"]
     report = scorer.score([by_fixture["credential-failure-unknown"]], [upgraded])
     require(any("subjects must match the probe-determined states exactly" in failure for failure in report["failures"]), report["failures"])
+
+    # A missing key used to allow this exact all-clear on an unobserved backup.
+    case = dict(by_fixture["credential-failure-unknown"])
+    del case["expected_subjects"]
+    for fields in ({}, {"expected_subjects": None}, {"expected_subjects": {}},
+                   {"expected_subjects": {"backup": ["OK"]}},
+                   {"expected_subjects": {" ": "UNKNOWN"}}):
+        try:
+            scorer.score([dict(case, **fields)], [upgraded])
+        except ValueError as exc:
+            require("expected_subjects" in str(exc), exc)
+        else:
+            raise AssertionError(f"graded a reply with invalid expected_subjects: {fields}")
 
     unordered = dict(by_row["before-change-blast-radius-warn"], ordered_subjects=["api", "disk", "database"])
     report = scorer.score([by_fixture["before-change-blast-radius-warn"]], [unordered])

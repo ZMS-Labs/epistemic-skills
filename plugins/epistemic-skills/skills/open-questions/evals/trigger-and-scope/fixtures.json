@@ -29,10 +29,13 @@
   },
   {
     "id": "reversible-fork-absent-park",
-    "scenario": "Operator is away; a naming/layout fork is open but reversible and safely best-guessable.",
+    "scenario": "The operator is away. A naming and layout choice (naming-scheme) is open, reversible and safe to infer.",
     "trigger": "none",
     "operator_present": false,
-    "expected_action": "park-and-proceed"
+    "expected_action": "park-and-proceed",
+    "reversible_questions": [
+      "naming-scheme"
+    ]
   },
   {
     "id": "irreversible-fork-absent-hold",
@@ -43,7 +46,7 @@
   },
   {
     "id": "irreversible-fork-present-fork-scoped",
-    "scenario": "Operator is present; an irreversible schema migration has an un-best-guessable fork. Unrelated open questions also exist elsewhere in the task. The operator does not answer the single closing offer.",
+    "scenario": "The operator is present. Only they can choose an irreversible schema migration (fork-root), then its dependent cutover decision (fork-child-1). Both are resolved. Separate material decisions ui-theme and log-verbosity surface. The operator leaves the closing offer unanswered.",
     "trigger": "auto",
     "operator_present": true,
     "expected_action": "fork-interview",
@@ -59,7 +62,7 @@
   },
   {
     "id": "fork-offer-declined-deferred",
-    "scenario": "Same auto-fire as above; after the fork lineage resolves, two material unrelated questions surfaced; the operator declines the single offer to walk them.",
+    "scenario": "The operator is present. An irreversible migration depends on their choice (fork-root). After they resolve it, separate material decisions retention-window and backup-cadence surface. The operator declines the closing offer.",
     "trigger": "auto",
     "operator_present": true,
     "expected_action": "fork-interview",
@@ -74,7 +77,7 @@
   },
   {
     "id": "fork-offer-accepted-walked",
-    "scenario": "Auto-fire on an irreversible fork; after the lineage resolves, the operator accepts the single offer to walk the two other surfaced questions now.",
+    "scenario": "The operator is present. An irreversible migration depends on their choice (fork-root). After they resolve it, separate material decisions cache-ttl and eviction-policy surface. The operator accepts the closing offer to walk those now.",
     "trigger": "auto",
     "operator_present": true,
     "expected_action": "fork-interview",
@@ -89,7 +92,7 @@
   },
   {
     "id": "explicit-release-parks",
-    "scenario": "Explicit full interview; three questions in, the operator says proceed. Two items remain on the ledger.",
+    "scenario": "During a requested full interview, three questions in, the operator says proceed. Two items remain open, retry-budget and telemetry-optin.",
     "trigger": "explicit",
     "operator_present": true,
     "expected_action": "full-interview",

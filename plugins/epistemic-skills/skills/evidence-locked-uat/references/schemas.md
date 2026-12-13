@@ -6,7 +6,7 @@ this file is the human-readable contract; keep the two in sync. The deterministi
 is `../scripts/judge.py` (canonical, stdlib Python, harness-agnostic); the `.mjs` embeds
 a copy checked by `scripts/test_observations.py` for the Workflow tool.
 
-These schemas begin only after UAT triage. A five-line routine presentation check is
+These schemas begin only after UAT triage. A bounded routine presentation check is
 ordinary verification and MUST NOT be serialized into any schema below or assigned a UAT
 verdict. An unreachable material rendered target is BLOCKED_ENVIRONMENT, not a substitute
 packet synthesized from source inspection.
@@ -45,13 +45,35 @@ contracts:
     ambiguity_notes: ["<unresolved questions — never improvised into a pass>"]
 ```
 
-Oracle enum: `rendered-ui | accessibility-semantic | business-state | network | invariant | persistence | metamorphic`.
+Oracle enum: `rendered-ui | accessibility-semantic | business-state | network | invariant | persistence | metamorphic | artifact-content`.
+
+Check each requested outcome against the compiled criteria. Include invariants
+and prohibited side effects that would change the decision. A list of notes
+cannot substitute for criteria. The judge only sees compiled requirements.
+An omitted requirement or inappropriate channel can still produce a false
+pass. For any claim about delivered file contents, include `artifact-content`
+in `required_oracles`. A successful download can carry incorrect data.
+
+Give each required output its own criterion. If several files can arrive
+in a case, agree neutral keys with the observer before acting. Put the
+intended key in the criterion's `artifact_key` (for example `second`).
+Several criteria may check the same output. Use exact, nonempty labels
+with single spaces between words and no padding. Only add a criterion's
+`expected_artifact_sha256` for a requirement to match known bytes exactly.
+Obtain it independently before the run. Different line endings can
+preserve the requested rows and still violate an exact file requirement.
 
 New compiler output MUST use `uat-contract@2`. Unversioned historical contracts use
 legacy aggregation only: the gate lists `legacy-unversioned` in `contract_versions`
 and adds a historical limitation; it never rewrites the source packet or asserts v2
-compliance. Unknown versions cannot PASS. V2 IDs match exactly; positional orphan
-matching remains available only for historical unversioned contracts.
+compliance. Replay legacy contracts separately. A mix of versioned and
+unversioned contracts stops planning. Unknown versions cannot PASS. V2 IDs must be unique within their
+scope and match exactly. Only historical unversioned contracts allow positional
+orphan matching and omit novice-mobile for low-criticality release cases.
+For versioned packets, an invalid criticality (including incorrect case)
+stops planning before any tier filters or actor calls.
+Replaying a versioned packet under a newer judge can change the decision.
+Retain the original gate and its judge hash and identify any recomputation separately.
 
 ## Actor output (structured, per case) — NO VERDICT BY CONSTRUCTION
 
@@ -90,10 +112,44 @@ field; `completed` means "the actor finished attempting the task actions", not s
 }
 ```
 
-## Verifier output (per case, criterion-level)
+### Keyboard-only cases
+
+For a versioned keyboard-only case, include `input_modality` on every step.
+Record the actual keys and visible focus observations as part of the action
+log. For example, a Save step could include these fields alongside its
+number, subgoal, precommit and screenshots.
 
 ```json
 {
+  "action": "Activate Save",
+  "input_modality": "keyboard",
+  "keys": ["Enter"],
+  "focus_before": "Focus ring on Save",
+  "focus_after": "Focus ring remains on Save",
+  "observed_after": "The updated name appears in the profile summary"
+}
+```
+
+Record key names in order. Use `Text` for text entry to avoid saving private
+values. A passive inspection such as reading the screen uses `none`, with
+no keys. It still needs an action and an observed result. At least one
+keyboard step is required. Record any `pointer`, `touch` or `other` input
+as it occurred. These inputs or missing keyboard evidence turn a would-be
+case PASS into INCONCLUSIVE. A cited product failure still stands. The judge
+checks the declared fields. The verifier checks the focus and outcome against
+the rendered evidence, including any focus loss or trap.
+
+## Verifier output (per case, criterion-level)
+
+For `uat-contract@2`, include the exact planned `case_id` in the verifier
+object and save that same object to `verifier/<case-id>.json`. A filename
+alone cannot establish which persona was assessed. Keep older records
+unchanged. Use the original judge for historical reproduction and obtain a
+fresh verifier result for a new decision if the case ID is missing.
+
+```json
+{
+  "case_id": "REQ-X-001--returning-desktop",
   "criteria": [
     {
       "criterion_id": "REQ-X-001-C1",
@@ -118,7 +174,52 @@ observation. `not-observed` means checked and absent, never unchecked silence.
 The judge consumes these structured interpretations; it cannot inspect image truth,
 prove the cited files exist, or establish context isolation by itself.
 
+To pass, include supporting citations in `evidence_for`, explicitly record
+`evidence_against: []` after checking for contradictions and leave
+`uncertainty` null or absent. Preserve contrary evidence and uncertainty
+when present. Either blocks a pass. A cited failure still takes precedence.
+
 The verifier may not emit FLAKY (cross-run aggregate only).
+
+### File delivery and comparison
+
+The authorized observer captures the file in protected storage and
+supplies neutral metadata on the originating actor step. Preserve every
+delivery, even repeated names or identical bytes. The actor never needs
+to open the file, compute the digest or learn the expected value. For
+example, a step with `n: 2` might include the following fields.
+
+```json
+{
+  "deliveries": [
+    {"key": "second", "sha256": "d8f1aaf1101131400830076e19a6be5eca22d02c5e6f61c6740c2a90641d7990"}
+  ]
+}
+```
+
+The verifier opens the actual bytes as data, computes their SHA-256
+independently and compares contents against known inputs. For a CSV,
+check headers, exact rows, duplicates, omissions and values even when
+totals agree. Cite the comparison in the `artifact-content` observation.
+Include `step` (here 2) and `artifact_sha256` of the file inspected.
+All digests use 64 lowercase hexadecimal characters.
+
+- The cited action number must be unique and active. Use integers from
+  1 through 9007199254740991 for `n` and `step`. Larger values can lose
+  precision in JavaScript. Preserve the raw input.
+- Without `artifact_key`, exactly one delivery in the case must match
+  the cited action and digest, with no other deliveries. With a key,
+  every delivery needs a label. Exactly one must carry that key, at
+  the cited step with that digest.
+- If capture, identity or inspection is uncertain, report `unknown` and
+  explain the gap. An unlinked file alone establishes neither success
+  nor product failure. Other witnessed failures and explicit failure
+  verdicts stand. Preserve older packets. Obtain fresh evidence for
+  missing links. Never infer a delivery from the verifier's own digest.
+- For a required, linked, cited file with a definite observation, a
+  mismatch against a valid preregistered digest forces FAIL_PRODUCT.
+  The judge compares declarations. It cannot open or authenticate files,
+  detect two matching false records or verify a semantic comparison.
 
 ## Judge aggregation (deterministic, in script — never an agent)
 
@@ -126,7 +227,28 @@ Canonical implementation: `../scripts/judge.py` (stdlib Python; run it in any ha
 The rules below are its contract; the `.mjs` embedded copy is verified against it by
 `scripts/test_observations.py`; `judge.py --self-test` covers legacy aggregation.
 
-- V2 evidence: a cited expected observation absent, disconfirming observation present,
+- The Python CLI rejects duplicate JSON fields, including nested keys.
+  Preserve raw inputs. Other hosts must reject ambiguous records before
+  conversion to objects. Neither judge can recover overwritten values.
+- Every versioned case needs a user goal, task prompt and one or more distinctly identified
+  criteria with nonempty statements. It needs actor and verifier outputs
+  matching the planned case ID.
+  A missing or mismatched verifier ID yields `FAIL_TEST_HARNESS`. A verifier result
+  without that actor, or without an action and its observed result in the log,
+  yields `FAIL_TEST_HARNESS`. The case's `evidence_problems` lists structural
+  defects. Without either output the case is `NOT_RUN`. Checks of the record
+  cannot establish whether a person actually performed the action.
+- Required channels must be distinct members of the oracle enum. Each critical
+  criterion needs `rendered-ui` and at least one other channel. Check that the
+  channels supply independent evidence during verification. The judge can only
+  check their labels and citations.
+- Identical expected and disconfirming text after whitespace normalization
+  blocks PASS. Assess whether distinct wording describes genuinely different
+  outcomes during review. An additional observation on an undeclared channel
+  can support a result only if it names a known oracle, cites evidence and
+  reports `satisfied`. Contrary or uncertain extra evidence blocks PASS.
+  A failure on a required channel still takes precedence.
+- For v2, a cited expected observation absent, disconfirming observation present,
   or required oracle violated forces FAIL_PRODUCT, including failed persistence after
   visible success. Missing/unknown/uncited observations, missing preregistration, or an
   unsupported contract version prevent PASS. More severe existing verdicts are retained.
@@ -135,9 +257,10 @@ The rules below are its contract; the `.mjs` embedded copy is verified against i
   NOT_RUN); else PASS.
 - Gate `release_decision`: FAIL if any critical/high case is FAIL_PRODUCT; PASS only if
   every case is PASS; otherwise INCONCLUSIVE. No averaging, ever.
-- Completeness: every contract criterion must receive a verdict; a contract criterion with
-  no verifier row is scored INCONCLUSIVE (never skipped). Unknown verifier ids are flagged,
-  and historical unversioned single-orphan pairs are matched positionally with the mismatch noted.
+- Every contract criterion needs one verifier row. A missing result is
+  INCONCLUSIVE. Extra or duplicate verifier IDs block a v2 PASS. A duplicate
+  row citing a disconfirming observation still counts as a product failure.
+  Unversioned single-orphan pairs retain positional matching with the mismatch noted.
 - Honesty fields are emitted BY the judge, not appended procedurally: `known_limitations`
   is a Level-1 constant, `coverage_omitted` is computed (full release-tier contract×persona
   matrix minus the cases this tier runs), and `target_commit_sha` is pinned in the gate.
@@ -163,7 +286,10 @@ The rules below are its contract; the `.mjs` embedded copy is verified against i
 
 `verification_mode` defaults to `direct` in the CLI. Set `--verification-mode blinded`
 only with actual context isolation and actor-verdict withholding. The reference
-Workflow requires that isolation and emits `blinded`. Neither mode grants release
+Workflow requires that isolation and explicit `verification_mode: blinded`
+before compilation. It rejects a versioned actor report with top-level
+`verdict`, `success` or `confidence` before sharing it with a verifier. Check
+for leaked judgments in the content too. Neither mode grants release
 authority or requires a new approver; the operator's designated reviewer remains in
 control. Model/provider diversity is not established by the judge.
 
@@ -184,7 +310,7 @@ inputs. Screenshots are gitignored and unhashed — outside the integrity chain.
   "model": "<model/version for the LLM roles>",
   "skill_version": "<skill version string>",
   "judge_sha256": "<sha256 of the canonical judge: scripts/judge.py>",
-  "calibration_status": "uncalibrated | calibrated:<corpus-ref>@<date>",
+  "calibration_status": "uncalibrated",
   "environment_fingerprint": "<build, deployment, feature flags, locale, account identity>",
   "seed": "<sampling seed, or null>",
   "sampling": "<temperature/sampling configuration, or null>",
@@ -205,37 +331,34 @@ genuinely inapplicable — present-and-null is honest, omitted is a gap.
 
 ## Calibration status vocabulary
 
-`calibration_status` is closed: `uncalibrated | calibrated:<corpus-ref>@<date>`.
-
-- `uncalibrated` — the default and current state of every run. Disclosed, not hidden.
-- `calibrated:<corpus-ref>@<date>` — permitted only after the actor→verifier→judge
-  pipeline has been run against a named seeded-defect corpus (`<corpus-ref>`) and met the
-  standard's pre-publication policy threshold (standard.md: "seeded-defect calibration
-  within policy threshold"); `@<date>` is the date of the qualifying corpus run.
-
-Transition: `uncalibrated` → `calibrated:<corpus-ref>@<date>` happens only via a recorded
-corpus run; there is no other path, and a calibrated status silently reverts to
-`uncalibrated` when the judge, verifier prompt, or contract schema changes materially.
-**The seeded-defect corpus does not exist yet — it is the named blocker.** Building it is
-deliberately out of scope here (a ceiling, not a floor); the vocabulary exists so the gap
-is a path, not a dead end.
+This judge accepts and emits only `uncalibrated`. A future build could
+support `calibrated:<corpus-ref>@<date>` after verifying a qualifying
+record of the full actor, verifier and judge pipeline against a named
+seeded-defect corpus at the standard's threshold. This build has no
+such record. Material changes to the judge, verifier prompt or contract
+schema require fresh qualification. Retain earlier reports as issued.
 
 ## Verifying a packet downstream
 
-A consumer MAY recompute `release_decision` from a committed packet without re-running
-any LLM role — the aggregation over the committed actor/verifier outputs is deterministic:
+First verify the manifest's hashes against a trusted copy and select the
+recorded judge version. Recompute without running a role. Label a replay
+with a different judge separately.
 
-1. Convert `contracts.yaml` to JSON (stdlib Python ships no YAML parser by design; e.g.
-   `python -c "import yaml,json,sys; json.dump(yaml.safe_load(open('contracts.yaml')), sys.stdout)" > contracts.json`).
-2. Run the canonical judge against the packet:
-   `python <skill>/scripts/judge.py --contracts contracts.json --tier <tier> --run-id <run_id> --target <target> --commit-sha <sha> --evidence-dir <packet dir> --output -`
-3. Compare `release_decision` and per-case statuses against the committed `gate.json`;
-   verify the manifest's `hashes` over the committed files first if tamper-evidence matters.
+1. Use JSON-form `contracts.yaml` directly. For other YAML, convert
+   a copy to JSON with a reader that rejects duplicate keys, including
+   nested keys. Keep the original.
+2. Substitute the recorded values in
+   `python <skill>/scripts/judge.py --contracts <contracts JSON> --tier <tier> --run-id <run_id> --target <target> --commit-sha <sha> --verification-mode <mode> --evidence-dir <packet dir> --output -`.
+3. Compare the whole result with the saved `gate.json`.
+   Agreement establishes reproducible
+   aggregation. Check role isolation and the actual observations separately.
 
-What this proves: the committed gate is the faithful deterministic aggregation of the
-committed actor/verifier outputs. What it does NOT prove: that the verifier's judgments
-were correct (they are LLM adjudications), that blinding held at run time, or anything
-about the screenshots, which are gitignored and unhashed — outside the integrity chain.
+Give each run a fresh directory. The CLI creates a new output, defaulting
+to `gate.json`, using a hard link to the completed file. It exits 2 on
+collision or a file write error. Use `--output -` for stdout where hard
+links are unavailable. The Workflow returns its gate to its caller.
+Protect existing evidence when saving or redirecting results. Nothing
+here prevents later edits by other writers.
 
 ## Evidence directory (`<target-repo>/artifacts/uat/<run-id>/`)
 

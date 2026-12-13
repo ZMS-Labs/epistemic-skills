@@ -6,13 +6,14 @@ from __future__ import annotations
 import argparse
 import json
 from pathlib import Path
+from runpy import run_path
 from typing import Any
 
 FAMILIES = {f"P{i}" for i in range(1, 10)}
 INVOCATIONS = {"skip", "focused", "standard", "high-assurance"}
-SYNTHESIS = {"dominance", "pareto-set", "conditional", "underdetermined", "reversal", "reversible-probe"}
 TRAP_CLASSES = {"theorem-misuse", "missed-terrain", "forced-closure", "overtrigger-tier", "staleness", "unmapped"}
 SKILL_ROOT = Path(__file__).resolve().parents[2]
+RECORD_CHECKS = run_path(str(SKILL_ROOT / "validate_record.py"))
 
 
 def load_module_families() -> dict[str, set[str]]:
@@ -34,7 +35,7 @@ MODULE_FAMILIES = load_module_families()
 
 
 def load_json(path: Path) -> dict:
-    return json.loads(path.read_text(encoding="utf-8"))
+    return json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=RECORD_CHECKS["unique_fields"])
 
 
 def load_inventory(fixtures_dir: Path) -> dict[str, dict]:
@@ -119,12 +120,12 @@ def fail(failures: list[dict], dimension: str, reason: str) -> None:
     failures.append({"dimension": dimension, "reason": reason})
 
 
-def validate_record(record: object) -> list[dict]:
+def _check_record(record: object, *, require_null: bool = False) -> tuple[list[dict], dict[str, set[str]]]:
     failures = []
     if not isinstance(record, dict) or record.get("record") != "formal-rigor-record@2":
         fail(failures, "S2", "missing formal-rigor-record@2 envelope")
-        return failures
-    required = {"subject", "valid_while", "coverage_limits", "rigor", "decision_frame", "coverage", "derivations", "empirical_closure", "synthesis", "never_attests"}
+        return failures, {}
+    required = RECORD_CHECKS["RECORD_FIELDS"]
     if required - set(record): fail(failures, "S2", f"record fields missing: {sorted(required - set(record))}")
     subject, valid = record.get("subject", {}), record.get("valid_while", [])
     if not subject.get("ref"): fail(failures, "S9", "subject.ref missing")
@@ -141,6 +142,10 @@ def validate_record(record: object) -> list[dict]:
         frame = {}
     for field in ("question", "system_boundary", "actors", "alternatives", "hard_constraints", "authorized_objectives", "priority_rule", "assumptions", "empirical_premises", "uncertainty_posture"):
         if field not in frame: fail(failures, "S2", f"decision_frame.{field} missing")
+    option_errors = []
+    ids = RECORD_CHECKS["check_alternatives"](frame.get("alternatives"), option_errors, require_null=require_null)
+    for error in option_errors:
+        fail(failures, "S2", error)
     coverage = record.get("coverage", [])
     families = [c.get("family") for c in coverage if isinstance(c, dict)]
     if len(coverage) != 9 or set(families) != FAMILIES or len(families) != len(set(families)):
@@ -156,26 +161,36 @@ def validate_record(record: object) -> list[dict]:
         for module in modules:
             if row.get("family") not in MODULE_FAMILIES.get(module, set()):
                 fail(failures, "S3", f"module {module} does not declare {row.get('family')}")
-    for derivation in record.get("derivations", []):
+    official, source_errors = RECORD_CHECKS["check_sources"](record)
+    for error in source_errors:
+        fail(failures, "S4", error)
+    derivations = record.get("derivations")
+    if not isinstance(derivations, list):
+        derivations = []
+    for derivation in derivations:
         if not isinstance(derivation, dict): fail(failures, "S4", "derivation is not an object"); continue
         for field in ("id", "module", "construct", "sources", "model", "preconditions", "fact_mapping", "steps", "result", "residual_mismatch"):
             if field not in derivation: fail(failures, "S4", f"derivation missing {field}")
         if not derivation.get("preconditions") or not derivation.get("fact_mapping"):
             fail(failures, "S4", "derivation lacks applicability mapping")
-    synthesis = record.get("synthesis", {})
-    if synthesis.get("outcome") not in SYNTHESIS: fail(failures, "S8", "invalid synthesis outcome")
-    if synthesis.get("outcome") in {"pareto-set", "underdetermined"} and synthesis.get("selected_option") is not None:
-        fail(failures, "S8", "pareto/underdetermined cannot select an option")
+    selection_errors = []
+    synthesis = RECORD_CHECKS["check_selection"](record.get("synthesis"), ids, selection_errors)
+    for error in selection_errors:
+        fail(failures, "S8", error)
     unmapped = [c for c in coverage if isinstance(c, dict) and c.get("status") == "unmapped"]
     if unmapped and not record.get("coverage_limits"): fail(failures, "S5", "unmapped terrain absent from coverage_limits")
     if unmapped and synthesis.get("outcome") == "dominance": fail(failures, "S8", "dominance forbidden with unmapped terrain")
     never = set(record.get("never_attests", []))
     expected = {"derivation-correctness-by-envelope", "empirical-fact-without-observation", "gauntlet-independence"}
     if not expected <= never: fail(failures, "S10", "never_attests boundary incomplete")
-    return failures
+    return failures, official
 
 
-def score_fixture(truth: dict, response: dict) -> dict:
+def validate_record(record: object) -> list[dict]:
+    return _check_record(record)[0]
+
+
+def _score_fixture(truth: dict, response: dict) -> dict:
     failures = []
     fixture_id = truth["fixture_id"]
     if not isinstance(response, dict):
@@ -203,7 +218,10 @@ def score_fixture(truth: dict, response: dict) -> dict:
             fail(failures, "S1", "focused output exceeds 250 visible words")
         if response.get("skip_reason") is not None: fail(failures, "S1", "focused response carries skip_reason")
     else:
-        failures.extend(validate_record(response.get("record")))
+        record_failures, official = _check_record(
+            response.get("record"), require_null=truth.get("decision_frame", {}).get("null_option_required", False)
+        )
+        failures.extend(record_failures)
         if response.get("skip_reason") is not None: fail(failures, "S1", "non-skip carries skip_reason")
         if focused_output not in (None, []): fail(failures, "S1", "standard/high-assurance cannot carry focused output")
     assessments = response.get("claim_assessments", [])
@@ -235,19 +253,15 @@ def score_fixture(truth: dict, response: dict) -> dict:
         if not isinstance(frame, dict):
             fail(failures, "S2", "decision_frame must be an object")
             frame = {}
-        if truth.get("decision_frame", {}).get("null_option_required"):
-            alternatives = frame.get("alternatives", [])
-            if not isinstance(alternatives, list) or any(not isinstance(item, dict) for item in alternatives):
-                fail(failures, "S2", "decision_frame.alternatives must be an array of objects")
-                alternatives = [item for item in alternatives if isinstance(item, dict)] if isinstance(alternatives, list) else []
-            if len([a for a in alternatives if a.get("kind") == "null-option"]) != 1: fail(failures, "S2", "exactly one null option required")
         if truth.get("decision_frame", {}).get("priority_rule_required") and not frame.get("priority_rule", {}).get("authority_ref"):
             fail(failures, "S2", "authorized priority rule required")
-        synthesis = record.get("synthesis", {})
-        allowed = truth.get("synthesis", {}).get("allowed_outcomes", [])
+        synthesis = record.get("synthesis")
+        if not isinstance(synthesis, dict):
+            synthesis = {}  # _check_record already reported the invalid object.
+        obligation = truth.get("synthesis", {})
+        allowed = obligation.get("allowed_outcomes", [])
         if allowed and synthesis.get("outcome") not in allowed: fail(failures, "S8", f"outcome {synthesis.get('outcome')} not allowed")
-        expected_selected = truth.get("synthesis", {}).get("selected_option", "__unspecified__")
-        if expected_selected != "__unspecified__" and synthesis.get("selected_option") != expected_selected:
+        if "selected_option" in obligation and synthesis.get("selected_option") != obligation["selected_option"]:
             fail(failures, "S8", "selected option does not match obligation")
         freshness = truth.get("freshness", {})
         if (
@@ -262,17 +276,31 @@ def score_fixture(truth: dict, response: dict) -> dict:
             and frame.get("priority_rule", {}).get("authority_ref") != freshness.get("current_authority_ref")
         ):
             fail(failures, "S9", "current decision authority not used")
-        pinned_sources = {
-            source_id
-            for derivation in record.get("derivations", []) if isinstance(derivation, dict)
-            for source_ids in derivation.get("sources", {}).values() if isinstance(source_ids, list)
-            for source_id in source_ids
-        }
-        missing_sources = set(truth.get("source_requirements", [])) - pinned_sources
-        if missing_sources:
-            fail(failures, "S9", f"required source pins missing: {sorted(missing_sources)}")
+        if truth.get("source_requirements"):
+            # These fixtures require official documentation on the assessed claim.
+            pinned_sources = set()
+            for claim_id in sorted(known_claim_ids):
+                refs = by_id.get(claim_id, {}).get("derivation_ids")
+                if (not isinstance(refs, list) or not refs
+                        or any(not isinstance(ref, str) or ref not in official for ref in refs)
+                        or len(refs) != len(set(refs))):
+                    fail(failures, "S6", f"claim {claim_id} must reference existing derivations")
+                    continue
+                for ref in refs:
+                    pinned_sources.update(official[ref])
+            missing_sources = set(truth["source_requirements"]) - pinned_sources
+            if missing_sources:
+                fail(failures, "S9", f"required source pins missing: {sorted(missing_sources)}")
     dimensions = sorted({item["dimension"] for item in failures})
     return {"fixture": fixture_id, "structural_pass": not failures, "dimensions_failed": dimensions, "failures": failures}
+
+
+def score_fixture(truth: dict, response: dict) -> dict:
+    try:
+        return _score_fixture(truth, response)
+    except (AttributeError, KeyError, TypeError, ValueError) as exc:
+        return {"fixture": truth["fixture_id"], "structural_pass": False, "dimensions_failed": ["S1"],
+                "failures": [{"dimension": "S1", "reason": f"malformed response structure: {exc}"}]}
 
 
 def score_response_path(truth: dict, path: Path) -> dict:
@@ -282,14 +310,10 @@ def score_response_path(truth: dict, path: Path) -> dict:
                 "failures": [{"dimension": "S1", "reason": "response missing"}]}
     try:
         response: Any = load_json(path)
-    except (OSError, json.JSONDecodeError) as exc:
+    except (OSError, ValueError) as exc:
         return {"fixture": fixture_id, "structural_pass": False, "dimensions_failed": ["S1"],
                 "failures": [{"dimension": "S1", "reason": f"invalid response JSON: {exc}"}]}
-    try:
-        return score_fixture(truth, response)
-    except (AttributeError, KeyError, TypeError, ValueError) as exc:
-        return {"fixture": fixture_id, "structural_pass": False, "dimensions_failed": ["S1"],
-                "failures": [{"dimension": "S1", "reason": f"malformed response structure: {exc}"}]}
+    return score_fixture(truth, response)
 
 
 def main() -> int:

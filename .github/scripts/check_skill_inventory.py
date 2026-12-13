@@ -7,18 +7,19 @@ several independently frozen homes — the epistemic-event schema's
 ``SKILL_NAMES``, and the enforcement-language audit's ``SKILL_PATHS`` — and
 frozen copies rot silently as skills are added. Before this contract existed,
 three of those frozen inventories had drifted to 10/11 of the 17 packaged
-skills. This check pins every enumerating home to the one ground truth that
-cannot drift: the filesystem glob of packaged skill directories that contain
-a ``SKILL.md``. Any mismatch is a named violation and a non-zero exit; any
-unreadable surface fails closed the same way.
+skills. Each home must match the direct ``skills/<name>/SKILL.md`` entries.
+Check visible directories for additional entry points that a recursive
+host can discover in a raw install, even when the ZIP excludes them.
 """
 from __future__ import annotations
 
 import argparse
 import importlib.util
 import json
+import os
 import sys
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from typing import Callable, Iterable
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -79,14 +80,29 @@ def load_json(path: Path) -> object:
 
 
 def packaged_skills(skills_root: Path) -> set[str]:
-    """The one ground truth: skill directories that carry a SKILL.md."""
+    """Check raw discovery paths without opening the files they name."""
     if not skills_root.is_dir():
         raise InventoryError("MISSING_SURFACE", f"{skills_root} is not a directory")
-    packaged = {
-        entry.name
-        for entry in sorted(skills_root.iterdir())
-        if entry.is_dir() and (entry / "SKILL.md").is_file()
-    }
+    builder = load_module(Path(__file__).with_name("build_openai_bundles.py"), "inventory_builder")
+
+    def unreadable(error: OSError) -> None:
+        raise InventoryError("UNREADABLE_SURFACE", str(error))
+
+    packaged = set()
+    for directory, children, files in os.walk(skills_root, onerror=unreadable):
+        relative = Path("skills") / Path(directory).relative_to(skills_root)
+        # The native host skips hidden directories but sees runs and outputs.
+        children[:] = sorted(name for name in children if not name.startswith("."))
+        for name in sorted(n for n in files if n.casefold() == "skill.md"):
+            path = relative / name
+            if builder.is_unindexed_skill(path) or not builder.is_package_source(path):
+                raise InventoryError(
+                    "UNEXPECTED_SKILL_PATH",
+                    f"{path.as_posix()} can expose an extra skill in a raw install. "
+                    "Keep SKILL.md only at published skills/<name>/SKILL.md paths. "
+                    "Use METHOD.md for an internal mode.",
+                )
+            packaged.add(relative.name)
     if not packaged:
         raise InventoryError("EMPTY_SKILL_GLOB", f"no SKILL.md-bearing directories under {skills_root}")
     return packaged
@@ -264,7 +280,7 @@ def run_check() -> int:
 
 
 def run_self_test() -> int:
-    """Plant synthetic mismatches in-memory and prove every check fails closed."""
+    """Plant synthetic mismatches in memory and in a disposable source tree."""
     packaged = {"alpha-skill", "beta-skill"}
     aligned_entries = [
         {"skill": "alpha-skill", "sentinel_fixture": "alpha.json"},
@@ -346,11 +362,39 @@ def run_self_test() -> int:
         if not any(violation.startswith(expected_name) for violation in violations):
             failures.append(f"planted {expected_name} mismatch was not detected: {violations}")
 
+    with TemporaryDirectory() as temp:
+        skills = Path(temp) / "skills"
+        for relative in ("runtime-check/SKILL.md", "runtime-check/modes/health/METHOD.md",
+                         "runtime-check/reference/mode-effect.md", "runtime-check/outputs/report.md",
+                         "runtime-check/runs/ledger.jsonl", "runtime-check/.git/private/SKILL.md",
+                         ".pytest_cache/SKILL.md"):
+            path = skills / relative
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.touch()
+        (skills.parent / "SKILL.md").touch()  # The wrapper is outside the native skill root.
+        if packaged_skills(skills) != {"runtime-check"}:
+            failures.append("counted a reference, private file or wrapper as a skill")
+        misplaced = ["SKILL.md", "other/skill.md", "outputs/SKILL.md"]
+        for folder in ("modes", "reference", "runs", "outputs", "screenshots", "__pycache__", "fixtures"):
+            misplaced.append(f"runtime-check/{folder}/health/SKILL.md")
+        for relative in misplaced:
+            path = skills / relative
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.touch()
+            try:
+                packaged_skills(skills)
+            except InventoryError as error:
+                if error.name != "UNEXPECTED_SKILL_PATH" or relative not in error.detail:
+                    failures.append(f"wrong diagnostic for {relative}: {error}")
+            else:
+                failures.append(f"accepted unindexed entry {relative}")
+            path.unlink()
+
     if failures:
         for failure in failures:
             print(f"SELF-TEST FAILURE: {failure}", file=sys.stderr)
         return 1
-    print(f"skill inventory self-test ok: {len(probes)} planted mismatches all failed closed")
+    print(f"skill inventory self-test ok: {len(probes) + len(misplaced)} planted mismatches all failed closed")
     return 0
 
 
@@ -359,7 +403,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--self-test",
         action="store_true",
-        help="plant synthetic in-memory mismatches and prove the check fails closed",
+        help="plant synthetic mismatches and prove the check fails closed",
     )
     arguments = parser.parse_args(argv)
     if arguments.self_test:

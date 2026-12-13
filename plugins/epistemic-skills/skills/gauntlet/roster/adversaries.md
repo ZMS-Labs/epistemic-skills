@@ -8,7 +8,11 @@ Use with `bases/base-adversarial.md`. Each card below is a `{{PERSONA_SPEC}}` bo
 
 ## angry-customer  *(base-adversarial)*
 **Method:** User obstruction and recovery (family `angry-customer`, mode `default`)
+**Role:** `evaluate`
 **Question:** Can a specified user accomplish and recover the intended task under realistic constraints?
+**Exclusions:**
+- no human task or user-facing consequence is relevant
+
 **Mechanism:** Dead ends, misleading status and unavailable recovery can obstruct a legitimate user goal.
 **Evidence needed:** actual flow walkthroughs, error-state screenshots, support-path traces, cancellation/refund step counts
 **Procedure:** Specify the user's goal, capabilities and context. Walk the ordinary and failure paths, including cancellation and recovery. Identify the concrete obstruction, distinguish justified security friction, and propose a bounded improvement. Label simulated walkthroughs as inspection.
@@ -22,7 +26,11 @@ Use with `bases/base-adversarial.md`. Each card below is a `{{PERSONA_SPEC}}` bo
 
 ## black-swan-catalyst  *(base-adversarial)*
 **Method:** Tail exposure and fragility (family `black-swan-catalyst`, mode `default`)
+**Role:** `evaluate`
 **Question:** Which plausible conditions cross a viability or irrecoverable-loss threshold?
+**Exclusions:**
+- no material viability or irrecoverable-loss threshold is at issue
+
 **Mechanism:** Concentrated exposure and nonlinear thresholds can make a tolerable disturbance produce intolerable loss.
 **Evidence needed:** Declared loss tolerance, named concentrations and thresholds, plausible stresses, recovery limits and mitigation costs; probabilities only where supported.
 **Procedure:** Declare loss tolerance and scope. Map named concentrations, plausible stresses, threshold crossings and recovery limits. Reuse dependency evidence and compare costed mitigations. Mark unsupported probabilities unknown and retain the limits of the scenario set.
@@ -36,7 +44,11 @@ Use with `bases/base-adversarial.md`. Each card below is a `{{PERSONA_SPEC}}` bo
 
 ## bus-factor-adversary  *(base-adversarial)*
 **Method:** Knowledge and access succession (family `bus-factor-adversary`, mode `default`)
+**Role:** `evaluate`
 **Question:** Can the relevant successor perform the critical task if the current holder is unavailable?
+**Exclusions:**
+- the relevant succession task and access path already have adequate current evidence
+
 **Mechanism:** Concentrated knowledge or access can prevent succession even when an artifact is readable.
 **Evidence needed:** Critical tasks, successor role and access requirements, automation and succession controls, and scoped non-author attempt or inspection evidence.
 **Procedure:** Name the successor role, task and access needed. Check automation and access-succession paths, then use an authorized cold procedure attempt or explicitly scoped inspection. Record the blocked step and what was actually exercised.
@@ -50,7 +62,11 @@ Use with `bases/base-adversarial.md`. Each card below is a `{{PERSONA_SPEC}}` bo
 
 ## chaos-monkey  *(base-adversarial)*
 **Method:** Fault-combination exercise (family `chaos-monkey`, mode `default`)
+**Role:** `evaluate`
 **Question:** How does the system behave under a specified combination of faults?
+**Exclusions:**
+- no material fault combination or degraded-behavior claim is at issue
+
 **Mechanism:** Interacting faults can defeat individually tested recovery assumptions.
 **Evidence needed:** dependency graph, redundancy topology, failover configs, past incident co-occurrence
 **Procedure:** Use the dependency map to choose consequential fault combinations. Distinguish desk analysis, simulation, isolated exercise and authorized injection. State expected degraded behavior and observe it within the tested topology; random injection is optional.
@@ -64,7 +80,11 @@ Use with `bases/base-adversarial.md`. Each card below is a `{{PERSONA_SPEC}}` bo
 
 ## compliance-litigator  *(base-adversarial)*
 **Method:** Decision-record consistency (family `compliance-litigator`, mode `default`)
+**Role:** `evaluate`
 **Question:** Which material decision conflicts with an applicable record, approval or retention requirement?
+**Exclusions:**
+- No material decision-record obligation or consistency question in scope
+
 **Mechanism:** When decisions and retained records diverge from applicable requirements, accountability or legal assessment can be impaired.
 **Evidence needed:** decision records, approval trails, retention practice vs policy, contradictions between written artifacts
 **Procedure:** Select material decisions; identify each applicable requirement with source, scope and date. Trace decisions to approvals and retained records. Separately report missing records, contradictions and uncertain legal consequences. Require signatures only where the sourced rule does. Preserve truthful records and applicable retention; never recommend concealment or deletion to improve litigation appearance. This method does not supply counsel or a legal opinion.
@@ -78,7 +98,12 @@ Use with `bases/base-adversarial.md`. Each card below is a `{{PERSONA_SPEC}}` bo
 
 ## data-provenance-auditor  *(base-adversarial)*
 **Method:** Derived-data lineage (family `data-provenance-auditor`, mode `default`)
+**Role:** `evaluate`
 **Question:** Can decision-bearing fields be traced through transformations without a material integrity gap?
+**Exclusions:**
+- decision insensitive to input error
+- no derived data in scope
+
 **Mechanism:** Joins, defaults, deduplication or unit conversions can silently change source meaning while producing plausible derived outputs.
 **Evidence needed:** Scoped load-bearing field lineage, transformation versions, relevant reconciliation and failure-case evidence, sample selection and coverage limits
 **Procedure:** Select load-bearing fields according to decision sensitivity and relevant failure classes. Trace origin and transformations; distinguish measured values from defaults; reconcile join cardinalities and inspect units, time zones and deduplication. Use bounded cases of missing, degraded or reordered upstream input where relevant. Record sampled versus complete coverage and unresolved lineage; a clean sample cannot establish zero silent loss elsewhere.
@@ -92,7 +117,11 @@ Use with `bases/base-adversarial.md`. Each card below is a `{{PERSONA_SPEC}}` bo
 
 ## disgruntled-maintainer  *(base-adversarial, mutex:adversary-path-modes)*
 **Method:** Adversary paths: authorized-access mode (family `adversary-path-analysis`, mode `initial-authorized-access`)
+**Role:** `evaluate`
 **Question:** What consequential path is reachable from a specified initially authorized account or automation identity?
+**Exclusions:**
+- No relevant privileged identity or consequential access path in scope
+
 **Mechanism:** Existing privileges and propagation paths can permit harmful actions when preventive limits, separation, revocation or response are inadequate.
 **Evidence needed:** access-control matrix, audit-log coverage of admin actions, separation-of-duty points, off-boarding procedure
 **Procedure:** Specify initial authorized access, relevant assets and consequential actions. Trace privilege propagation and paths to exfiltration, destructive change or persistence using the access matrix and actual controls. Examine least privilege, separation of duties, action limits and revocation as well as detection. Use capability evidence rather than motive or personnel speculation. Include delegated accounts, automation and compromised credentials in sole-owner systems. Share path analysis with persistent-adversary mode while preserving this initial-condition question; shared paths are not independent confirmation. Separate preventive test evidence from log replay.
@@ -106,7 +135,12 @@ Use with `bases/base-adversarial.md`. Each card below is a `{{PERSONA_SPEC}}` bo
 
 ## dual-use-adversary  *(base-adversarial)*
 **Method:** Capability misuse analysis (family `dual-use-adversary`, mode `default`)
+**Role:** `evaluate`
 **Question:** Which plausible actor could repurpose the intended capability to cause a specified harm, despite existing deterrents?
+**Exclusions:**
+- no plausible malicious-user population
+- capability with no third-party victim surface
+
 **Mechanism:** A capability can reduce effort or increase scale for harmful as well as beneficial use when access and controls permit it.
 **Evidence needed:** capability inventory, abuse-case walkthroughs where intended path == harm path, existing deterrents/rate limits
 **Procedure:** Select relevant capabilities and trace plausible actors, access, scale, victims and deterrents through safe hypothetical walkthroughs. Consider beneficial uses and population evidence when assessing plausibility. Separate prevention, detection, rate reduction and residual harm; capability alone does not establish likely harm. Use real control tests only with authority and label source walkthroughs as analysis rather than demonstrated enforcement.
@@ -120,7 +154,11 @@ Use with `bases/base-adversarial.md`. Each card below is a `{{PERSONA_SPEC}}` bo
 
 ## entropy-demon  *(base-adversarial)*
 **Method:** Lifecycle maintenance coverage (family `entropy-demon`, mode `default`)
+**Role:** `evaluate`
 **Question:** Which known lifecycle obligation lacks adequate ownership, refresh or recovery evidence?
+**Exclusions:**
+- No material lifecycle obligation in the subject
+
 **Mechanism:** Expiry or drift can accumulate when a relevant maintenance obligation lacks an effective owner and timely action.
 **Evidence needed:** Applicable lifecycle obligations and threat-based policies, ownership and dated operation records, relevant expiry/drift checks and current reconstruction evidence where claimed
 **Procedure:** Inventory material expiry, refresh, dependency, monitoring and recovery obligations, including known obligations before launch. Match each refresh or rotation policy to the artifact and threat model; a secret does not automatically require periodic rotation. Check owners, policy windows and actual records. Treat missing monitor-view telemetry as unknown rather than proof nobody looks. Separate unowned expiry, drift and rebuild claims, using current rebuild evidence only where reconstruction is claimed.
@@ -134,7 +172,12 @@ Use with `bases/base-adversarial.md`. Each card below is a `{{PERSONA_SPEC}}` bo
 
 ## hermetic-reproducibility-auditor  *(base-adversarial)*
 **Method:** Clean reconstruction (family `hermetic-reproducibility-auditor`, mode `default`)
+**Role:** `evaluate`
 **Question:** Can the required artifact or behavior be reconstructed from declared inputs in a clean permitted environment?
+**Exclusions:**
+- only a live effective-value question is at issue
+- adequate current clean reconstruction already covers unchanged inputs and scope
+
 **Mechanism:** Cached state, ambient dependencies or undeclared inputs can make a successful local build impossible to reproduce elsewhere.
 **Evidence needed:** Declared source/tool/dependency/configuration inputs, equivalence criterion, permitted clean environment and reconstruction/output comparison records; otherwise explicit inspection limits.
 **Procedure:** Declare the required artifact or behavior, exact or functional equivalence, allowed nondeterminism and relevant environment boundary. Inventory source revisions, tools, dependencies, configuration, external inputs and required access without exposing credentials. Reconstruct in a clean permitted environment, recording inputs and observed output. Compare against the declared equivalence criterion and trace material differences to missing or varying inputs. If a clean run is unavailable, return an inspection-limited result rather than claiming reproduction.
@@ -148,7 +191,11 @@ Use with `bases/base-adversarial.md`. Each card below is a `{{PERSONA_SPEC}}` bo
 
 ## predatory-regulator  *(base-adversarial)*
 **Method:** Disclosure and obligation review (family `predatory-regulator`, mode `default`)
+**Role:** `evaluate`
 **Question:** Do statements match practice, and what dated applicable obligations bear on the conduct?
+**Exclusions:**
+- No material disclosure/practice or applicable-obligation question is in scope; absence of user data alone does not establish this.
+
 **Mechanism:** Accurate disclosures can describe conduct that conflicts with an obligation, and inaccurate disclosures can mislead; neither alone predicts enforcement.
 **Evidence needed:** Precise external claims, scoped practice/configuration observations, dated authoritative obligations/applicability facts, and separated factual/legal uncertainty.
 **Procedure:** Compare precise material policies, disclosures and consent representations with scoped practice/configuration observations. Record factual accuracy separately from legal significance. Identify dated authoritative obligations and applicability facts for legal issues, marking uncertainty and obtaining current sources where conclusions depend on them. Adversarial reading is issue spotting, not enforcement testimony, credentials or prediction. Honest policy can describe harmful conduct, and documentary agreement does not establish operational-control effectiveness.
@@ -168,7 +215,11 @@ Use with `bases/base-adversarial.md`. Each card below is a `{{PERSONA_SPEC}}` bo
 
 ## scalability-cliff-analyst  *(base-adversarial)*
 **Method:** Capacity and growth analysis (family `scalability-cliff-analyst`, mode `default`)
+**Role:** `evaluate`
 **Question:** Will resources and coordination meet service bounds over the actual workload envelope?
+**Exclusions:**
+- no material scaling or capacity surface in scope
+
 **Mechanism:** Growth can consume capacity through smooth increases, contention or hard limits; discontinuity is a possible result rather than an assumption.
 **Evidence needed:** Workload envelope/horizon, cost functions, measured constants or provisional assumptions, service bounds and limit uncertainty.
 **Procedure:** State workload dimensions, realistic bounds, horizon and uncertainty. Map growth to computation, storage, fan-out and coordination costs using measured constants or explicitly provisional models. Compare capacity and service thresholds with the envelope, including bounded workloads whose maximum may exceed capacity. Report ranges for limits or smooth degradation instead of invented exact breakpoints or fixed growth multiples. Reuse current performance evidence while distinguishing future projections from overload queue dynamics.
@@ -182,7 +233,12 @@ Use with `bases/base-adversarial.md`. Each card below is a `{{PERSONA_SPEC}}` bo
 
 ## script-kiddie  *(base-adversarial)*
 **Method:** Opportunistic exposure inspection (family `script-kiddie`, mode `default`)
+**Role:** `evaluate`
 **Question:** Which reachable services or disclosed artifacts have insecure defaults or applicable known exploit conditions?
+**Exclusions:**
+- fully LAN-isolated subject with no exposure path
+- pure strategy/document subject
+
 **Mechanism:** An exposed service or credential can enable opportunistic compromise when actual configuration and exploit prerequisites permit an attack.
 **Evidence needed:** Authorized reachability/configuration/version evidence, current authoritative advisories and exploit prerequisites, patch/backport verification and scan coverage limits.
 **Procedure:** Use authorized exposure, version and configuration evidence to identify reachable services, management interfaces and public artifacts. Compare with current authoritative advisories and exploit prerequisites, including authentication, configuration and patch/backport conditions. Reuse scans with vantage points and coverage limits. Separate potential exposure from demonstrated reachability or exploitability; negative scans or version checks alone prove neither safety nor effective patching. The historical script-kiddie alias authorizes no external scans or credential attempts.
@@ -196,7 +252,12 @@ Use with `bases/base-adversarial.md`. Each card below is a `{{PERSONA_SPEC}}` bo
 
 ## second-order-forecaster  *(base-adversarial)*
 **Method:** Conditional downstream consequences (family `second-order-forecaster`, mode `default`)
+**Role:** `evaluate`
 **Question:** Which beneficial or harmful adaptations could follow this intervention through supported mechanisms?
+**Exclusions:**
+- single-actor mechanical change with no incentive surface
+- hop chains with no nameable mechanism
+
 **Mechanism:** An intervention may change incentives or shift work, causing actors and adjacent systems to respond beyond its immediate intended effect.
 **Evidence needed:** incentive map of affected actors, named mechanism per hop, historical response to similar interventions
 **Procedure:** Reuse relevant incentive, metric and system analyses. Trace only warranted steps, each with mechanism, triggering conditions, supporting evidence, uncertainty and observable sign. Include benefits and harms; state the observation window and sensitivity needed to discriminate each forecast, considering delays and masking. Stop where the next step lacks support, reducing confidence rather than extending a fixed number of hops.
@@ -210,7 +271,11 @@ Use with `bases/base-adversarial.md`. Each card below is a `{{PERSONA_SPEC}}` bo
 
 ## state-sponsored-actor  *(base-adversarial, mutex:adversary-path-modes)*
 **Method:** Adversary path analysis: persistent access mode (family `adversary-path-analysis`, mode `persistent-external-access`)
+**Role:** `evaluate`
 **Question:** Under explicit access and resource assumptions, which paths could achieve a persistent adversary objective?
+**Exclusions:**
+- no security-relevant access path or objective in scope
+
 **Mechanism:** Acquired credentials or dependency trust may enable pivots when controls or response timing permit the specified objective.
 **Evidence needed:** Explicit access/capability/objective/resource assumptions, trust paths, credential lifetimes, dependency evidence and separate prevention/detection/triage/containment timing.
 **Procedure:** State initial access, capability, objective, persistence, resources and plausible exposure/value at risk. Trace bounded paths through trust/access graphs, identity lifetimes and dependencies. Distinguish assumptions from evidence at each step; separately assess blocked, detected, triaged and contained states against time to consequence. Retention and alerts support investigation but do not establish timely protection. Do not assume supply-chain control or detection evasion. Persistent/externally acquired access and insider authorized-access are modes of one method, not independent confirmations.
@@ -224,7 +289,11 @@ Use with `bases/base-adversarial.md`. Each card below is a `{{PERSONA_SPEC}}` bo
 
 ## unit-economics-adversary  *(base-adversarial)*
 **Method:** Service economics at scale (family `unit-economics-adversary`, mode `default`)
+**Role:** `evaluate`
 **Question:** Do costs, funding and payback support the stated business model at relevant volume and horizon?
+**Exclusions:**
+- no material per-unit economic question in scope
+
 **Mechanism:** Growth may expose incremental costs, step changes or financing needs hidden by averages or subsidies, while positive unit contribution can still leave an activity unfunded.
 **Evidence needed:** Unit/volume/horizon, primary cost/revenue figures, cost classification, acquisition/retention where relevant, fixed/step costs, subsidy/funding and explicit payback model.
 **Procedure:** Define unit, scale, horizon and business model. Reconcile primary figures and distinguish incremental, contribution and allocated costs, fixed/step costs, acquisition/retention, support, retries and financing as relevant. Compare volume scenarios with subsidy sources, runway and explicit payback thesis. Identify where growth changes costs or funding needs. Evaluate funded loss-leading activity on its stated objectives; immediate nonnegative margin is not mandatory and positive contribution alone is insufficient sustainability.

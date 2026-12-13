@@ -26,7 +26,9 @@ SEMVER = re.compile(
     r"(?:\+([0-9a-zA-Z-]+(?:\.[0-9a-zA-Z-]+)*))?$"
 )
 RFC3339 = re.compile(
-    r"^\d{4}-\d{2}-\d{2}[Tt]\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:[Zz]|[+-]\d{2}:\d{2})$"
+    r"^\d{4}-\d{2}-\d{2}[Tt]\d{2}:\d{2}:\d{2}(?:\.(?P<fraction>\d+))?"
+    r"(?:[Zz]|[+-](?:[01]\d|2[0-3]):[0-5]\d)$",
+    re.ASCII,
 )
 STATUSES = {"observed", "candidate-gate", "accepted-gate", "superseded"}
 REQUIRED_NEVER_ATTESTS = {
@@ -79,7 +81,7 @@ def content_revision(value: object, path: str) -> None:
 
 def date_time(value: object, path: str) -> datetime:
     # fromisoformat alone accepts ISO forms RFC 3339 forbids (space separator,
-    # basic-format offsets, week dates), so the grammar gates before parsing.
+    # basic-format offsets, week dates) and normalizes offsets like +00:60.
     if not isinstance(value, str) or not RFC3339.fullmatch(value):
         fail("SCHEMA_VIOLATION", f"{path} must be an RFC 3339 date-time")
     try:
@@ -89,6 +91,14 @@ def date_time(value: object, path: str) -> datetime:
     if parsed.tzinfo is None:
         fail("SCHEMA_VIOLATION", f"{path} must include a timezone")
     return parsed
+
+
+def _time_key(value: str, path: str) -> tuple[datetime, str]:
+    # datetime truncates past microseconds. Break ties with the original
+    # fraction, treating .12 and .1200 as the same instant.
+    parsed = date_time(value, path)
+    fraction = RFC3339.fullmatch(value)["fraction"] or ""
+    return parsed, fraction.rstrip("0")
 
 
 def validate(value: object) -> None:
@@ -132,8 +142,8 @@ def validate(value: object) -> None:
         # as SCHEMA_VIOLATION instead of an uncaught TypeError
         if not isinstance(items, list) or not items or not all(isinstance(item, str) and item for item in items) or len(items) != len(set(items)):
             fail("SCHEMA_VIOLATION", f"$.execution.{key} must contain unique non-empty strings")
-    started = date_time(execution["started_at"], "$.execution.started_at")
-    completed = date_time(execution["completed_at"], "$.execution.completed_at")
+    started = _time_key(execution["started_at"], "$.execution.started_at")
+    completed = _time_key(execution["completed_at"], "$.execution.completed_at")
     if completed < started:
         fail("INVALID_TIME_WINDOW", "completed_at precedes started_at")
 
@@ -177,11 +187,30 @@ def validate(value: object) -> None:
         fail("MISSING_NEVER_ATTESTS", f"never_attests must include {sorted(REQUIRED_NEVER_ATTESTS)}")
 
 
+def _unique_fields(pairs: list[tuple[str, object]]) -> dict:
+    fields = dict(pairs)
+    if len(fields) != len(pairs):
+        raise ValueError("duplicate JSON field")
+    return fields
+
+
+def _invalid_constant(token: str) -> None:
+    raise ValueError(f"invalid JSON constant {token}")
+
+
+def _parse_json(text: str) -> object:
+    try:
+        return json.loads(text, object_pairs_hook=_unique_fields, parse_constant=_invalid_constant)
+    except (ValueError, RecursionError) as exc:
+        fail("INVALID_JSON", str(exc))
+
+
 def load(path: Path) -> object:
     try:
-        return json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError) as exc:
+        text = path.read_text(encoding="utf-8")
+    except (OSError, UnicodeError) as exc:
         fail("INVALID_JSON", str(exc))
+    return _parse_json(text)
 
 
 def self_test() -> None:
@@ -208,6 +237,41 @@ def self_test() -> None:
         else:
             if expected is not None:
                 raise AssertionError(f"{name}: expected {expected}, got pass")
+
+    malformed = [
+        '{"status":"observed","status":"accepted-gate"}',
+        r'{"result":{"sha256":"a","sha\u0032\u0035\u0036":"b"}}',
+        '{"sampling_frame":{"observed":NaN}}',
+    ]
+    for text in malformed:
+        try:
+            _parse_json(text)
+        except ValidationError as exc:
+            if not str(exc).startswith("INVALID_JSON:"):
+                raise
+        else:
+            raise AssertionError(f"accepted ambiguous or malformed JSON: {text}")
+
+    example = load(root / "valid-observed.json")
+    start = "2026-07-29T00:00:00.12345680Z"
+    windows = [
+        ("2026-07-29t01:30:00.1234568+01:30", None),
+        ("2026-07-29T00:00:00.1234569z", None),
+        ("2026-07-29T00:00:00.1234567Z", "INVALID_TIME_WINDOW"),
+        ("2026-07-29T01:00:01+00:60", "SCHEMA_VIOLATION"),
+        ("2026-07-29T00:00:00-01:99", "SCHEMA_VIOLATION"),
+    ]
+    for end, expected in windows:
+        execution = dict(example["execution"], started_at=start, completed_at=end)
+        try:
+            validate(dict(example, execution=execution))
+        except ValidationError as exc:
+            if str(exc).split(":", 1)[0] != expected:
+                raise
+        else:
+            if expected is not None:
+                raise AssertionError(f"expected {expected} for completion {end}")
+
     # SCHEMA/VERIFIER PARITY. A producer is told to validate against the
     # published JSON Schema; a consumer runs this verifier. Where the two
     # disagree the producer gets a false PASS and the consumer refuses the
@@ -219,9 +283,7 @@ def self_test() -> None:
     # implementation enforces it. There is no stdlib JSON Schema validator, so
     # enforcement cannot be exercised here; a structural pin is what this
     # repository can actually check, and saying so is the point.
-    schema = json.loads(
-        (Path(__file__).parent / "epistemic-product-calibration.schema.json")
-        .read_text(encoding="utf-8"))
+    schema = load(Path(__file__).parent / "epistemic-product-calibration.schema.json")
     conditionals = [
         rule for rule in schema.get("allOf", [])
         if rule.get("if", {}).get("properties", {}).get("status", {}).get("const")
@@ -234,7 +296,8 @@ def self_test() -> None:
             "for status=superseded without `supersedes`, but the published "
             "schema declares no such conditional -- a producer validating "
             "against the schema would get a false PASS")
-    print(f"calibration contract self-test: PASS ({len(cases)}/{len(cases)} "
+    total = len(cases) + len(malformed) + len(windows)
+    print(f"calibration contract self-test: PASS ({total}/{total} "
           "cases + schema/verifier supersession parity)")
 
 

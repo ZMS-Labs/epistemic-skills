@@ -19,8 +19,9 @@ per drift. ``--write`` regenerates the derivable surfaces in place:
 - ``skill-event-map.schema.json`` — bounds, per-skill oneOf const branches,
   and per-skill allOf contains clauses are generated from the map, ending the
   map/schema double-maintenance;
-- count words (eleven..thirty) on every live surface — README, GEMINI.md, the
-  router SKILL.md, and all harness manifests.
+- count words on README, GEMINI.md and the harness manifests;
+- the repository Kimi manifest from the package manifest, with its paths
+  anchored inside the copied package.
 
 Python enumeration homes (verifier constants, test expectations) and the
 router's frontmatter skill list stay hand-edited by design — they are cheap,
@@ -55,6 +56,7 @@ VERIFIER_PATH = EVENTS_DIR / "verify_epistemic_event.py"
 EVENTS_TEST_PATH = EVENTS_DIR / "test_epistemic_events.py"
 EVENT_SCHEMA_PATH = EVENTS_DIR / "epistemic-event.schema.json"
 ROUTING_PATH = PACKAGE / "ROUTING.md"
+KIMI = Path(".kimi-plugin/plugin.json")
 FRONTMATTER = re.compile(r"\A---\r?\n(.*?)\r?\n---", re.S)
 GENERATED_BEGIN = "# BEGIN GENERATED SKILL INVENTORY"
 GENERATED_END = "# END GENERATED SKILL INVENTORY"
@@ -120,10 +122,6 @@ def count_surfaces() -> list[tuple[Path, list[tuple[str, str]]]]:
         (REPO / ".cursor-plugin" / "plugin.json", [
             (rf"(?:a router plus|an entry point plus) {ANY_WORD} disciplines", "an entry point plus {d} disciplines"),
         ]),
-        (REPO / ".kimi-plugin" / "plugin.json", [
-            (rf"(?:a router plus|an entry point plus) {ANY_WORD} disciplines", "an entry point plus {d} disciplines"),
-            (rf"{ANY_WORD_CAP} composable disciplines", "{D} composable disciplines"),
-        ]),
         (REPO / "gemini-extension.json", [
             (rf"(?:a router plus|an entry point plus) {ANY_WORD} disciplines", "an entry point plus {d} disciplines"),
         ]),
@@ -148,7 +146,7 @@ def count_surfaces() -> list[tuple[Path, list[tuple[str, str]]]]:
         (PACKAGE / ".cursor-plugin" / "plugin.json", [
             (rf"(?:a router plus|an entry point plus) {ANY_WORD} disciplines", "an entry point plus {d} disciplines"),
         ]),
-        (PACKAGE / ".kimi-plugin" / "plugin.json", [
+        (PACKAGE / KIMI, [
             (rf"(?:a router plus|an entry point plus) {ANY_WORD} disciplines", "an entry point plus {d} disciplines"),
             (rf"{ANY_WORD_CAP} composable disciplines", "{D} composable disciplines"),
         ]),
@@ -504,9 +502,49 @@ def apply_counts(write: bool, n_total: int, n_disc: int, failures: list[str]) ->
             print(f"wrote counts: {path.relative_to(REPO)}")
 
 
+def sync_kimi(write: bool, failures: list[str]) -> None:
+    """Keep the two installation roots on the same installed role and method files."""
+    def unique(items):
+        obj = {}
+        for key, value in items:
+            if key in obj:
+                raise ValueError(f"duplicate field {key}")
+            obj[key] = value
+        return obj
+
+    # Repository aliases can point back to a different checkout after install.
+    # Limit the rewrite to known package paths, including the hook working path.
+    prefix = "./" + PACKAGE.relative_to(REPO).as_posix() + "/"
+    try:
+        source = json.loads((PACKAGE / KIMI).read_bytes(), object_pairs_hook=unique)
+        for key in ("skills", "agents"):
+            if source[key] != f"./{key}/":
+                raise ValueError(f"expected {key} under the installed package")
+            source[key] = prefix + key + "/"
+        [hook] = source["hooks"]
+        command = "python ./contracts/mission-custody/custody_hook.py --harness kimi"
+        if hook["command"] != command:
+            raise ValueError("review the Kimi hook path before generating the repository manifest")
+        hook["command"] = command.replace("./", prefix, 1)
+    except (OSError, ValueError, TypeError, KeyError) as error:
+        failures.append(f"KIMI_SOURCE_INVALID: {error}")
+        return
+
+    manifest = REPO / KIMI
+    text = json.dumps(source, ensure_ascii=False, indent=2) + "\n"
+    if manifest.is_file() and manifest.read_text(encoding="utf-8") == text:
+        return
+    if write:
+        manifest.parent.mkdir(parents=True, exist_ok=True)
+        manifest.write_text(text, encoding="utf-8")
+        print(f"wrote: {KIMI}")
+    else:
+        failures.append(f"KIMI_MANIFEST_DRIFT: regenerate {KIMI} from {PACKAGE.relative_to(REPO) / KIMI}")
+
+
 def _selftest_copy(dst: Path) -> None:
     """Materialize the minimal tree main() reads into a scratch repo root."""
-    rels = [Path(".github/scripts/sync_skill_surfaces.py")]
+    rels = [Path(".github/scripts/sync_skill_surfaces.py"), KIMI]
     rels += [path.relative_to(REPO) for path, _ in count_surfaces()]
     rels.append(ROUTING_PATH.relative_to(REPO))
     for name in ("skill-event-map.json", "skill-event-map.schema.json",
@@ -575,6 +613,15 @@ def self_test() -> int:
         assert tampered != text, "count tamper anchor not found"
         path.write_text(tampered, encoding="utf-8")
 
+    def tamper_kimi(relative, key, value):
+        def mutate(root: Path) -> None:
+            path = root / relative / KIMI
+            data = json.loads(path.read_bytes())
+            assert data[key] != value, "Kimi control must change the manifest"
+            data[key] = value
+            path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        return mutate
+
     def tamper_readme_count(source: str, replacement: str):
         def mutate(root: Path) -> None:
             path = root / "README.md"
@@ -623,6 +670,11 @@ def self_test() -> int:
         ("map-schema-tamper", tamper_schema, ["MAP_SCHEMA_DRIFT"]),
         ("routing-hand-edit", tamper_routing, ["ROUTING_DRIFT"]),
         ("count-word-tamper", tamper_count, ["COUNT_DRIFT"]),
+        ("kimi-checkout-alias", tamper_kimi(".", "agents", "./agents/"), ["KIMI_MANIFEST_DRIFT"]),
+        ("kimi-package-path", tamper_kimi(PACKAGE.relative_to(REPO), "skills", "./"),
+         ["KIMI_SOURCE_INVALID"]),
+        ("kimi-adapter-drift", tamper_kimi(".", "skillInstructions", "Different binding."),
+         ["KIMI_MANIFEST_DRIFT"]),
         ("readme-total-count", tamper_readme_count(
             f"package contains **{WORDS[n]}** skills:",
             f"package contains **{WORDS[n - 1]}** skills:"), ["COUNT_DRIFT"]),
@@ -765,6 +817,7 @@ def main(argv: list[str] | None = None) -> int:
 
     # Counts everywhere.
     apply_counts(args.write, len(skills), len(disciplines), failures)
+    sync_kimi(args.write, failures)
 
     if failures and not args.write:
         for failure in failures:

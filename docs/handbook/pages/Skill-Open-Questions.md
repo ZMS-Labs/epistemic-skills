@@ -1,4 +1,4 @@
-> **Applies to:** epistemic-skills v7.3.0.
+> **Applies to:** epistemic-skills v8.0.0.
 
 # Open Questions
 
@@ -14,10 +14,10 @@ Open Questions runs a visible, bounded interview. An explicit request can ask to
 
 > Walk me through the remaining rollout decisions one at a time. Reuse what we already agreed and start with decisions that other answers depend on.
 
-**What a useful result looks like:** A visible docket of resolved, deferred, struck, and held decisions. The interview ends when the scoped questions are exhausted and the closing probe finds nothing, or when the user releases it.
+**What a useful result looks like:** A requested full interview ends when the scoped questions are exhausted and the closing probe finds nothing, or when you release it. For a single consequential choice, settle that choice and its dependencies. Keep unrelated work moving.
 
-**Boundary:** Releasing the interview does not grant missing authority for a consequential act. Independent authorized work continues while only the affected action remains held.
+An unanswered closing question leaves the interview open. If you asked the agent to pause the rollout, it stays paused. An independent check can still run if you authorized it outside that pause. Ending the interview releases only the work covered by your instructions. A request for two style questions should end at two.
 
 [Recon](Skill-Recon.md) discovers uncertain territory; [Write Goal](Skill-Write-Goal.md) owns goal-shaping questions.
 
-[Read the canonical v7.3.0 method](https://github.com/ZMS-Labs/epistemic-skills/blob/v7.3.0/plugins/epistemic-skills/skills/open-questions/SKILL.md) · [All methods](Skill-Catalog.md)
+[Read the canonical method](../../../plugins/epistemic-skills/skills/open-questions/SKILL.md) · [All methods](Skill-Catalog.md)

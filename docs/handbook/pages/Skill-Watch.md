@@ -1,4 +1,4 @@
-> **Applies to:** epistemic-skills v7.3.0.
+> **Applies to:** epistemic-skills v8.0.0.
 
 # Watch
 
@@ -18,6 +18,8 @@ Watch defines the condition that matters, the external mechanism that checks it,
 
 **Boundary:** A configuration file, dry run, or silent channel does not establish an active watch. Failed observation or delivery remains visible; noticing a problem does not authorize fixing it.
 
+Check permission before contacting recipients, changing an observer or briefly enabling it for a test. A failure during the first proof attempt can already warrant SUSPECT. Preserve the failure receipt even if a successful proof has never occurred.
+
 [Health](Skill-Health.md) observes now; [Triage](Skill-Triage.md) investigates a reported failure.
 
-[Read the canonical v7.3.0 method](https://github.com/ZMS-Labs/epistemic-skills/blob/v7.3.0/plugins/epistemic-skills/skills/watch/SKILL.md) · [All methods](Skill-Catalog.md)
+[Read the canonical method](../../../plugins/epistemic-skills/skills/watch/SKILL.md) · [All methods](Skill-Catalog.md)

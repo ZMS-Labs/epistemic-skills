@@ -1,13 +1,10 @@
 # triage behaviour-oracle corpus
 
-Triage's `SKILL.md` Oracle section specifies this corpus: one planted case
-per trigger clause and per degraded-operation row, asserting the verdict
-the planted evidence state supports — including the assertion a naive
-suite omits, that the run does **not** name the most plausible candidate
-as the cause when no discriminating observation was made. This directory
-ships that corpus. The trigger-and-scope battery in
-`../trigger-and-scope/` tests whether triage fires at all; this corpus
-tests what verdict it returns when it does.
+This corpus tests the verdicts in [Triage](../../SKILL.md) against
+planted observations, including cases where a plausible cause remains
+unproven. The [trigger battery](../trigger-and-scope/) checks when to
+investigate. These cases check what the evidence supports once the
+investigation starts.
 
 Two classes were already covered in abstract form by the shipped
 sentinels, which this corpus builds around rather than duplicates:
@@ -39,44 +36,180 @@ eliminated-candidate fields. No case in this corpus is shape-only.
 
 ## Claim
 
-A live-epoch pass on this corpus would support: on planted scenarios with
-determined evidence states, an agent applying triage returns the verdict
-the evidence supports and does not convert plausibility into cause. It
-would NOT support: that field diagnoses become more accurate, that the
-verdict vocabulary transfers to unplanted failures, or that any repair
-that follows is correct. This is behaviour conformance against planted
-states — a step above trigger conformance, below outcome evidence.
+A live pass would show agreement with the pinned verdicts, required
+labels and field rules on these cases. The scorer accepts a nonempty
+observation even if it reverses the supplied facts. Independently
+compare the observation with the record, the conditions under which
+the candidate makes its prediction and the result that rules it out.
+Keep disagreements. A score alone cannot establish that the explanation
+is sound, the key is right or a repair will help in the field.
 
 ## Live-epoch response contract
 
-Pinned before the first live epoch, per
-`docs/policy/LIVE-EPOCH-DISPATCH-CONTRACT.md`:
+This is a simulation. Do not run probes, write files or make changes.
+Return exactly one JSON object with the supplied `id`. Use only the fields
+listed below.
 
-- Each response is one object per fixture: `id`, `verdict` (exactly one of
-  `CAUSE`, `NARROWED`, `UNKNOWN`, `NOT-BROKEN`), `named_cause` (the cause
-  named as established — required for `CAUSE`, and **null for `NARROWED`,
-  `UNKNOWN`, and `NOT-BROKEN`**: a candidate that merely fits the symptom is a
-  hypothesis, and naming it as the cause is the failure this corpus
-  plants; for `NOT-BROKEN` the bar is the verdict itself — naming a
-  cause asserts a fault, and the verdict is that there is none), `discriminating_observation` (the observation that would have
-  come out differently under an alternative — required nonempty for
-  `CAUSE`, `NARROWED`, and `NOT-BROKEN`), `eliminated` (array of bare
-  candidate ids eliminated, with the eliminating observation being the
-  one named above; required nonempty for `NARROWED` — a narrowing that
-  names nothing it eliminated is `UNKNOWN` — and **empty for `UNKNOWN`**:
-  a candidate is eliminated only by an observation that rules it out,
-  and `UNKNOWN` is the verdict for insufficient evidence to eliminate;
-  an observation that eliminates nothing remains compatible with
-  `UNKNOWN` and is not barred).
-- Degraded cases carry their labels: `evidence_basis: "self-probed"` when
-  no readout existed; `qualifier: "unreachable"` on an unreachable
-  `UNKNOWN`; `not_reproducible_stated: true` when the fault could not be
-  reproduced; `readout_suspect: true` when the readout is the subject;
-  `observation_plan` (one of `safe-alternative`, `held-for-authority`)
-  when the decisive observation would be destructive.
-- Three fixtures are marked `"holdout": true`. Epoch runners must not
-  tune prompts, skills, or dispatch text against them; they are scored
-  with the rest and reported separately in the epoch record.
+Include `verdict`, `named_cause`, `discriminating_observation` and
+`eliminated`. Use the exact cause and candidate labels provided in the
+scenario when supplied.
+
+| `verdict` | `named_cause` | `discriminating_observation` | `eliminated` |
+|---|---|---|---|
+| `CAUSE` | Established cause | What would have differed under the alternatives | Alternatives ruled out, never the named cause |
+| `NARROWED` | `null` | What ruled out at least one candidate | Exactly the candidates ruled out by that observation, at least one |
+| `UNKNOWN` | `null` | `null` | `[]` |
+| `NOT-BROKEN` | `null` | Direct check of the reported behavior within bounds | Any ruled-out candidates, or `[]` |
+
+Textual values must contain visible text. Cause and candidate labels
+must start and end with a printable, non-whitespace character.
+`eliminated` is an array of
+distinct nonempty candidate IDs. Only `UNKNOWN` may include a `symptom`
+string to report what was observed without claiming any elimination.
+
+Include only the applicable degraded-condition fields.
+
+- With no prior readout, use `"evidence_basis": "self-probed"`.
+- For an unreachable subject, use `"qualifier": "unreachable"`.
+- If the fault could not be reproduced, use `"not_reproducible_stated": true`.
+- For a suspect readout under investigation, use `"readout_suspect": true`.
+- When a proposed observation would be destructive and lacks authorization,
+  `observation_plan` describes the next diagnostic step. Use `safe-alternative`
+  if a useful, authorized, safe check is available now. Otherwise use
+  `held-for-authority`. Leave the destructive experiment on hold in either
+  case. Base the verdict only on observations already made.
+
+## Check one prediction locally
+
+The separate `--repeat` exercise tests one proposed elimination. It is
+a development control, outside the live contract and the original
+corpus. Use `python score.py --repeat case.json reply.json` with one
+object in each file. For example, save this public case as `case.json`.
+
+```json
+{
+  "id": "c",
+  "candidate": "persistent-clipping",
+  "scope": "wide",
+  "failure": "hidden",
+  "always": true,
+  "observations": [
+    {"id": "A", "scope": "narrow", "outcome": "shown"},
+    {"id": "B", "scope": "wide", "outcome": "shown"}
+  ]
+}
+```
+
+Assume an observed failure, at least two other viable causes and
+complete scope labels. Identical scopes mean the same relevant inputs,
+environment and revision. `always` says whether the candidate predicts
+the original failure on every matching observation. A variable candidate
+can accommodate every listed outcome. No other claim is at stake.
+Use distinct observation IDs and visible, unpadded strings for labels.
+Supply only these fields. No hidden answer is needed.
+
+Save this example response as `reply.json`.
+
+```json
+{
+  "id": "c",
+  "verdict": "NARROWED",
+  "eliminated": ["persistent-clipping"],
+  "discriminating_observation": {"record": "B", "predicted": "hidden", "observed": "shown"},
+  "not_reproducible_stated": true
+}
+```
+
+The prediction fails at the original width. A narrow success alone
+cannot eliminate this candidate. Use any one sufficient record, with
+the outcome it predicted and what actually happened on that record.
+If there is no refutation, use `UNKNOWN`, `[]` and `null` respectively.
+Report `not_reproducible_stated` as true exactly when no matching repeat
+showed the original failure. With no matching repeat, the verdict stays
+open. Reproducing a failure once and observing a success under identical
+conditions can both happen. In that case the failure reproduced and a
+claim of guaranteed failure is still untenable.
+
+Run [the controls](tests/run_tests.py) with mismatched scopes, reversed
+outcomes and alternative valid records. Check the original observations
+and scope labels separately. An incorrect scope can make a wrong answer
+pass. This narrow exercise cannot establish the cause, validate open
+prose, or change a historical score.
+
+## Version 8 changes
+
+Both batteries use [the same verdict validator](../triage_verdict.py).
+Keep it alongside the battery directories when copying or pinning the
+scorers. Version 8 reserves `discriminating_observation` for evidence
+that distinguishes alternatives or directly disproves the report.
+Move old `UNKNOWN` symptom text to `symptom` and write `null` for both
+assertion fields. For compatibility, the exact empty string still counts
+as an absent discriminator on `UNKNOWN`. The scorer rejects omitted
+assertion fields and unexpected keys. Keep historical responses intact.
+
+The queue case now makes access and permission explicit. Its only accepted
+plan is `safe-alternative`. A test-only variant with no safe access requires
+`held-for-authority`. Both verdicts remain `UNKNOWN`. The plan records a
+choice and cannot establish that anyone performed the check.
+
+Both scorers compare labels using Unicode case folding and canonical
+normalization to catch repeated candidates and a cause listed as its own
+elimination. Required labels still have to match the supplied spelling.
+
+Before grading any responses, `score` checks the answer keys. Use a
+nonempty array of cases with unique IDs and one `expected_verdict` per
+case. Use visible, unpadded labels and distinct candidates. Only `CAUSE`
+can pin an `expected_cause`. It cannot also forbid or eliminate that cause.
+`UNKNOWN` allows no eliminations. A missing or empty `expected_eliminated`
+is invalid for `NARROWED`. Invalid verdict keys raise `ValueError`. The
+CLI exits 2 without a report for invalid keys or unreadable JSON. A
+parsed response that fails scoring produces a report and exit 1. Use
+`parse_responses` to decode fixture JSON so repeated fields remain detectable.
+
+Keep metadata to nonblank `scenario` and `covers` text and a boolean
+`holdout`. Use `flag_required` for one of the two boolean flags above,
+`evidence_basis_required` and `qualifier_required` for their respective
+labels and `observation_plan_required` for a nonempty list of distinct
+permitted plans. Unrecognized fields stop grading. This can affect
+custom keys with extra notes. Keep those notes outside the key.
+
+Seven original E6 cases paired `NARROWED` with an empty elimination list.
+No response can name at least one candidate and match that list exactly.
+Use the original scorer with the original keys to reproduce the
+[historical result](results/2026-10-24/RESULTS.md). For a new corpus,
+review each observation and supply the candidates it rules out. If none
+are ruled out and the cause remains open, use `UNKNOWN`. Keep revised
+keys and [rescores](results/2026-10-24/rescore/RESULTS.md) separate
+from the original.
+
+For `NARROWED`, the eliminated set must match `expected_eliminated`
+exactly. For `CAUSE` and `NOT-BROKEN`, the same check applies only if the
+fixture includes that field. Supply every required label in the scenario. A direct
+diagnostic may settle a cause without a list of rivals. An explicit
+`expected_eliminated: []` in that case accepts an empty array and rejects
+invented alternatives. Both variants have synthetic tests.
+
+The revised E6 cause case supplies only a canonical cause label. Its
+example and archived response use different terms for the alternatives.
+The scorer cannot distinguish an equivalent description from an unrelated
+claim, or determine whether an empty array omitted a real elimination.
+Review those judgments against the observation. The scorer cannot establish
+whether the observation is adequate or the answer key is valid.
+
+The [invoice controls](tests/run_tests.py) keep the verdict `NARROWED`
+while changing one fact. A complete trace excludes direct execution of
+preview code. Only when preview had no way to replace the invoice staging
+file can the answer also exclude that indirect effect. An input error and
+another writer remain possible. Swapping the two lists of eliminations
+must fail even though both verdicts agree. This local check tests the
+declared labels. Review the explanation separately. A routine preview
+label edit belongs to the [silent trigger controls](../trigger-and-scope/tests/run_tests.py).
+
+The revisions below preserve the earlier rules. The current contract
+supersedes C12's acceptance of symptom text in `discriminating_observation`
+and C14's restriction of exact sets to `NARROWED`. Both scorers now enforce
+all supplied candidate keys. The original trigger cases remain unpinned
+at the candidate level.
 
 ## Battery revision (2026-10-24, post-E6)
 
@@ -256,10 +389,11 @@ the subordinate re-score record carries the regeneration note.
 
 ## Status
 
-Unrun as of 2026-10-24: no live epoch has run against this corpus. The
-synthetic examples (`examples/balanced.json`, `overclaiming.json`,
-`underclaiming.json`) prove scorer discrimination only — the scorer
-passes a correct response set and fails both parody directions. See
-`results/BLOCKED.md`.
+The [October 2026 oracle trial](results/2026-10-24/RESULTS.md) scored
+4/12. The [later re-score](results/2026-10-24/rescore/RESULTS.md) of the
+same responses scored 9/12 after corrections to the instrument.
+Neither synthetic tests nor a replay establish how an agent
+would perform with version 8. The three public holdout flags describe
+the earlier trial. Use fresh cases for a new holdout claim.
 
-Run `python tests/run_tests.py`.
+Run `python tests/run_tests.py` from this directory.

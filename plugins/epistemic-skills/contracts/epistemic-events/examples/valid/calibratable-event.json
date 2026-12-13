@@ -4,7 +4,7 @@
   "event_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
   "idempotency_key": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
   "producer": {"skill": "evidence-locked-uat", "skill_version": "2.9.2", "producer_sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"},
-  "event_kind": "formal-prediction",
+  "event_kind": "uat-verdict",
   "subject_ref": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
   "correlation_ref": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
   "occurred_on": "2026-07-27",

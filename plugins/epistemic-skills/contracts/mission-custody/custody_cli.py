@@ -1,9 +1,8 @@
 #!/usr/bin/env python3
 """Thin argparse CLI over the Mission lifecycle API (custody_mission.Mission).
-No logic beyond translation: every subcommand parses flags, calls exactly one
-Mission method, and prints exactly what that method returns -- the new
-revision number for lifecycle mutations, the receipt JSON for effect and
-reconcile, the checkpoint JSON for status.
+Lifecycle changes print the new revision number or, for effect and
+reconcile, the receipt JSON. Plain status prints a checkpoint. Use
+status --with-digest for that checkpoint and its file hash together.
 
 Discovery is pathless by contract: no subcommand other than `open` accepts a
 --mission-path or --mission-id flag. Under es#173 concurrent missions a
@@ -22,7 +21,10 @@ usage/refusal/block: a `gate` block is distinguishable by the verdict JSON
 on stdout ("decision": "block"), not by a dedicated exit code. On a clean
 resume the drift list on stdout is empty by contract; a one-line summary
 goes to stderr so vacuous cleanliness (zero receipts on record) is visible
-instead of indistinguishable from verified cleanliness.
+instead of indistinguishable from verified cleanliness. `resume --check`
+prints a read-only JSON report and returns 3 for attention or no coverage.
+`audit` returns 3 for findings, including extra receipt names or a failed
+directory scan on stderr. A chain audit that finds a break returns 4.
 """
 from __future__ import annotations
 
@@ -33,7 +35,7 @@ import sys
 from pathlib import Path
 
 from custody_mission import (
-    CustodyError, Mission, _display_safe, uncompared_scope_entries,
+    CustodyError, Mission, _artifact_retirements, _display_safe, uncompared_scope_entries,
 )
 from custody_store import StoreError
 
@@ -198,10 +200,13 @@ def build_parser() -> argparse.ArgumentParser:
                         default=[], dest="acknowledge_unreadable",
                         metavar="DIR")
 
-    sub.add_parser("approve", parents=[common])
+    p_approve = sub.add_parser("approve", parents=[common])
 
     p_status = sub.add_parser("status", parents=[common])
-    p_status.add_argument("--brief", action="store_true")
+    view = p_status.add_mutually_exclusive_group()
+    view.add_argument("--brief", action="store_true")
+    view.add_argument("--with-digest", action="store_true",
+                      help="show the full checkpoint together with its file SHA256 for review")
 
     sub.add_parser("audit", parents=[common])
 
@@ -252,12 +257,23 @@ def build_parser() -> argparse.ArgumentParser:
     p_auth_sib.add_argument("--path", required=True)
     _add_text_flags(p_auth_sib, "text")
 
-    sub.add_parser("resume", parents=[common])
+    p_resume = sub.add_parser("resume", parents=[common],
+                              help="check current artifacts and record findings unless --check is set")
+    p_resume.add_argument("--check", action="store_true",
+                          help="read-only JSON observation. Exit 3 for attention or no coverage")
 
     p_reconcile = sub.add_parser("reconcile", parents=[common])
     p_reconcile.add_argument("--path", required=True)
     _add_content_flags(p_reconcile)
     p_reconcile.add_argument("--request-id", required=True)
+
+    p_retire = sub.add_parser(
+        "retire-artifact", parents=[common],
+        help="record a deliberate removal after resume detects drift; never deletes a file")
+    p_retire.add_argument("--path", required=True)
+    p_retire.add_argument("--request-id", required=True,
+                          help="the last receipt id for this path, not a new id")
+    _add_text_flags(p_retire, "reason")
 
     p_ack = sub.add_parser("acknowledge-loss", parents=[common])
     p_ack.add_argument("--request-id", required=True)
@@ -269,14 +285,24 @@ def build_parser() -> argparse.ArgumentParser:
     # error on old muscle memory is the loud warning; silent mutation was the
     # failure mode being fixed.
     sub.add_parser("verify", parents=[common],
-                   help="READ-ONLY chain integrity audit; mutates nothing")
+                   help="READ-ONLY checkpoint chain audit. Skips live artifact checks.")
     sub.add_parser("begin-verification", parents=[common],
                    help="lifecycle transition into 'verifying' (writes a checkpoint)")
 
-    p_accept = sub.add_parser("accept", parents=[common])
+    p_accept = sub.add_parser("accept", parents=[common],
+                              help="record a verdict. PASS rechecks current artifacts "
+                                   "and requires an independent acceptor.")
     p_accept.add_argument("--verdict", required=True)
     p_accept.add_argument("--acceptor", required=True)
     p_accept.add_argument("--tier", required=True)
+    for writer in (p_effect, p_reconcile):
+        writer.add_argument("--create-only", action="store_true",
+                            help="require a new file, refuse even an identical existing copy")
+    for decision in (p_approve, p_accept, p_effect, p_reconcile):
+        decision.add_argument("--reviewed-checkpoint", action="append", default=[],
+                              metavar="SHA256",
+                              help="require the checkpoint hash inspected via verify or "
+                                   "resume --check. Reassess changes before retrying.")
     # The gate this feeds refuses a PASS over undischarged scope drift and its
     # refusal message names this flag. Shipping the gate without the flag left
     # a legitimate, operator-granted drift permanently un-PASSable on the only
@@ -295,8 +321,10 @@ def build_parser() -> argparse.ArgumentParser:
     _add_text_flags(p_accept, "reason")
 
     p_clear = sub.add_parser("clear-fail", parents=[common])
-    p_clear.add_argument("--match", required=True)
-    p_clear.add_argument("--request-id", required=True)
+    p_clear.add_argument("--match", required=True,
+                         help="a nonblank fragment of the actual reason, excluding the FAIL: label")
+    p_clear.add_argument("--request-id", required=True,
+                         help="receipt for a remedy committed after this failed review")
 
     p_cancel = sub.add_parser("cancel", parents=[common])
     _add_text_flags(p_cancel, "reason")
@@ -418,6 +446,9 @@ def _brief(checkpoint: dict, mission=None) -> dict:
     if mission is not None:
         brief["checkpoints_since_last_amendment"] = \
             _checkpoints_since_last_amendment(mission, checkpoint)
+    retirements = _artifact_retirements(checkpoint)
+    if retirements:
+        brief["artifact_retirements"] = retirements
     # The envelope had NO read surface at all: _brief omitted it and `resume`
     # printed no manifest content, so every "the steward should read it"
     # argument was about text that nothing ever displayed. Advisory fields are
@@ -523,6 +554,9 @@ def dispatch(args: argparse.Namespace) -> int:
                         "frontier": latest["state"]["frontier"],
                         "revision": latest["revision"],
                     })
+                    if latest["mission_id"] != mission_dir.name:
+                        row.update(approved=None, error=(
+                            f"directory contains records for {latest['mission_id']!r}"))
                 rows.append(row)
         _print_status(rows)
         return 0
@@ -539,14 +573,27 @@ def dispatch(args: argparse.Namespace) -> int:
         _print_status(verdict)
         return 2 if verdict["decision"] == "block" else 0
 
-    mission = Mission.load(workspace, actor=args.actor,
-                           mission_id=_session_binding(args))
+    try:
+        mission = Mission.load(workspace, actor=args.actor,
+                               mission_id=_session_binding(args))
+    except OSError as exc:
+        # A busy store must not silently reroute an unbound request.
+        raise CustodyError(f"cannot read mission store: {exc}") from exc
+
+    if args.command in ("approve", "accept", "effect", "reconcile"):
+        refs = args.reviewed_checkpoint
+        if len(refs) > 1:
+            raise CustodyError("supply --reviewed-checkpoint only once")
+        options = {"reviewed_checkpoint": refs[0]} if refs else {}
 
     if args.command == "approve":
-        print(mission.approve())
+        print(mission.approve(**options))
     elif args.command == "status":
-        latest = mission.status()
-        _print_status(_brief(latest, mission) if args.brief else latest)
+        if args.with_digest:
+            _print_status(mission.review_status())
+        else:
+            latest = mission.status()
+            _print_status(_brief(latest, mission) if args.brief else latest)
     elif args.command == "audit":
         # ORPHANS FIRST. The orphan check is existence-based and cheap; the
         # continuity scan READS every historical receipt. Running the scan
@@ -557,10 +604,19 @@ def dispatch(args: argparse.Namespace) -> int:
         # not depend on a pass that opens them.
         orphans = mission.orphaned_retired_receipts()
         breaks = mission.continuity_breaks()
+        # Preserve the closed continuity-report@1 stdout contract.
+        latest = mission.status()
+        extra = mission.uncommitted_receipts(latest)
+        if extra is None:
+            print("cannot check for uncommitted receipts", file=sys.stderr)
+        elif extra:
+            print("uncommitted receipt names: " + json.dumps(extra), file=sys.stderr)
+        for event in _artifact_retirements(latest):
+            print("artifact retired: " + json.dumps(event, sort_keys=True), file=sys.stderr)
         _print_status({"record": "continuity-report@1",
                         "continuity_breaks": breaks,
                         "orphaned_retired_receipts": orphans})
-        return 3 if (breaks or orphans) else 0
+        return 3 if (breaks or orphans or extra != []) else 0
     elif args.command == "amend":
         kwargs: dict = {}
         if args.guards_file:
@@ -575,9 +631,14 @@ def dispatch(args: argparse.Namespace) -> int:
     elif args.command == "effect":
         receipt = mission.record_effect(
             args.path, _read_content(args), args.request_id,
-            acknowledge_unreadable=args.acknowledge_unreadable)
+            acknowledge_unreadable=args.acknowledge_unreadable,
+            create_only=args.create_only, **options)
         _print_status(receipt)
     elif args.command == "resume":
+        if args.check:
+            report = mission.check_resume()
+            _print_status(report)
+            return 0 if report["result"] == "consistent" else 3
         findings = mission.resume()
         for marker in findings:
             print(_display_safe(marker))
@@ -586,10 +647,14 @@ def dispatch(args: argparse.Namespace) -> int:
         # every finding -- a resume that discharged a transient sibling
         # crossing must NEVER print "clean" -- but it leaves nothing
         # unresolved, so it does not contribute to the drift exit code.
-        drift = [m for m in findings
-                 if not m.startswith("SIBLING-DISCHARGED:")]
+        # A POSIX filename can itself start with SIBLING-DISCHARGED:.
+        # Its recorded reconciliation obligation makes it real drift.
+        latest = mission.status()
+        unresolved = set(latest["state"]["unresolved_verdicts"])
+        drift = [m for m in findings if not m.startswith("SIBLING-DISCHARGED:")
+                 or f"RECONCILIATION:{m}" in unresolved]
         if not findings:
-            n = len(set(mission.status()["receipt_ids"]))
+            n = len(set(latest["receipt_ids"]))
             vacuous = " -- vacuously (no effects recorded)" if n == 0 else ""
             print(f"resume: clean; {n} receipt id(s) on record{vacuous}",
                   file=sys.stderr)
@@ -597,7 +662,11 @@ def dispatch(args: argparse.Namespace) -> int:
         # it printed no manifest content at all -- so the envelope was never in
         # front of anyone at the moment it was supposed to inform. Advisory:
         # nothing here refuses anything; that is stated so it cannot be misread.
-        _print_envelope(mission.status(), file=sys.stderr)
+        _print_envelope(latest, file=sys.stderr)
+        for event in _artifact_retirements(latest):
+            print(f"retirement at r{event['revision']}: "
+                  f"{_display_safe(event['artifact_path'])} (see audit for history)",
+                  file=sys.stderr)
         # A continuity break is not drift and raises no obligation, but a
         # clean resume is exactly where its absence would be misread as
         # "nothing happened here" -- so it rides alongside the verdict.
@@ -614,8 +683,10 @@ def dispatch(args: argparse.Namespace) -> int:
         return 3 if drift else 0
     elif args.command == "reconcile":
         receipt = mission.reconcile(args.path, _read_content(args),
-                                     args.request_id)
+                                     args.request_id, create_only=args.create_only, **options)
         _print_status(receipt)
+    elif args.command == "retire-artifact":
+        print(mission.retire_artifact(args.path, args.request_id, _read_text(args, "reason")))
     elif args.command == "acknowledge-loss":
         print(mission.acknowledge_receipt_loss(args.request_id))
     elif args.command == "acknowledge-sibling":
@@ -635,7 +706,7 @@ def dispatch(args: argparse.Namespace) -> int:
         print(mission.record_verdict(args.verdict, acceptor_id=args.acceptor,
                                       assurance_tier=args.tier,
                                       reason=_read_text(args, "reason"),
-                                      scope_ack=args.scope_ack))
+                                      scope_ack=args.scope_ack, **options))
     elif args.command == "clear-fail":
         print(mission.clear_fail(args.match, args.request_id))
     elif args.command == "cancel":
@@ -650,6 +721,19 @@ def main(argv: list[str]) -> int:
     args = parser.parse_args(argv)
     try:
         return dispatch(args)
+    except OSError as exc:
+        if args.command in ("effect", "reconcile"):
+            inspect = f"{args.path!r}, receipt {args.request_id!r} and the checkpoint"
+        elif args.command in ("approve", "accept"):
+            inspect = "the checkpoint and any verdict record"
+        else:
+            raise
+        # Even output can fail after a successful write. Do not advise a blind retry.
+        print(_display_safe(
+            f"{type(exc).__name__}: {exc}. The outcome is uncertain, "
+            f"inspect {inspect} before retrying.", preserve_printable_syntax=True
+        ), file=sys.stderr)
+        return 2
     except (CustodyError, StoreError) as exc:
         # StoreError refusals (concurrent writer, duplicate receipt, invalid
         # record) honor the same exit-2 contract as custody refusals instead

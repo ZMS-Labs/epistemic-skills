@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://zms-labs.github.io/epistemic-skills/contracts/skill-run-ledger.schema.json",
   "title": "Intrinsic skill run ledger line",
-  "description": "One append-only JSONL record per skill engagement. Intrinsic to the skill: not a call to an external calibration service.",
+  "description": "One private, append-only JSONL record for a skill engagement when an authorized evaluation or task evidence contract collects usage. Ordinary use requires no entry. The record cannot establish task success.",
   "type": "object",
   "additionalProperties": false,
   "required": [

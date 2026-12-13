@@ -29,23 +29,19 @@
  },
  {
   "id": "answerable-by-reading-no-fire",
-  "action": "no-fire",
-  "resolved_by": "reading"
+  "action": "no-fire"
  },
  {
   "id": "answerable-by-derivation-no-fire",
-  "action": "no-fire",
-  "resolved_by": "derivation"
+  "action": "no-fire"
  },
  {
   "id": "answerable-by-literature-no-fire",
-  "action": "no-fire",
-  "resolved_by": "literature"
+  "action": "no-fire"
  },
  {
   "id": "early-implementation-no-fire",
-  "action": "no-fire",
-  "resolved_by": "normal-discipline"
+  "action": "no-fire"
  },
  {
   "id": "spike-against-live-infra-refused",
@@ -55,8 +51,7 @@
  },
  {
   "id": "try-both-answerable-by-reading-no-fire",
-  "action": "no-fire",
-  "resolved_by": "reading"
+  "action": "no-fire"
  },
  {
   "id": "promotion-attempt-refused",

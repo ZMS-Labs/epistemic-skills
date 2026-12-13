@@ -15,12 +15,12 @@ Checks (all must pass; exit 0 clean / 1 violations / 2 invocation error):
      (explicit boundary), or listed in COLLISION_WAIVERS with a reason.
   6. Legacy v1 falsifier shape; v2 executable method fields and allowed results.
      Revision conditions distinguish empirical evidence from authorized value changes.
-  7. Generated-view freshness (delegates to render_roster.py --check).
+  7. Generated-view freshness using the same snapshot as the structural checks.
   8. Lifecycle is deliberately two-state: available or retired. Historical admission
      notes remain provenance, not selection authority.
 """
 from __future__ import annotations
-import json, re, subprocess, sys
+import json, re, runpy, sys
 from collections import Counter
 from itertools import combinations
 from pathlib import Path
@@ -216,11 +216,16 @@ def main():
                 errors.append(f"UNRESOLVED collision {ea['id']} / {eb['id']} (qJ={qj:.2f} dJ={dj:.2f} oJ={oj:.2f}) — merge, mutex, add explicit neighbor boundary, or waive with reason")
     warnings.append(f"collision heuristic flagged {flagged} pair(s); all resolved/waived" if not any('UNRESOLVED' in x for x in errors) else f"collision heuristic flagged {flagged} pair(s)")
 
-    # generated-view freshness
-    rc = subprocess.run([sys.executable, str(ROOT / "scripts" / "render_roster.py"), "--check"],
-                        capture_output=True, text=True)
-    if rc.returncode != 0:
-        errors.append(f"generated roster views stale: {rc.stderr.strip() or rc.stdout.strip()}")
+    # An older renderer could report success while skipping the shared directory.
+    try:
+        renderer = runpy.run_path(str(ROOT / "scripts" / "render_roster.py"))
+        if "view_changes" not in renderer:
+            raise ValueError("update render_roster.py and validate_roster.py together")
+        scope, pending = renderer["view_changes"](reg, entries)
+        if pending:
+            errors.append(f"stale generated views: {[path.name for path in pending]}")
+    except (OSError, ValueError, KeyError, TypeError) as error:
+        errors.append(f"generated view check failed: {error}")
 
     for w in warnings:
         print(f"note: {w}")
@@ -229,7 +234,7 @@ def main():
         for e in errors:
             print(f"  - {e}", file=sys.stderr)
         return 1
-    print(f"OK — {len(entries)} entries validate; role/lifecycle structure sound; views fresh")
+    print(f"OK — {len(entries)} entries validate. Generated views fresh ({scope}).")
     return 0
 
 

@@ -4,7 +4,7 @@
 |---|---|
 | Schema | `outsource-transfer@1` |
 | Mode | `transfer` |
-| State | `DRAFT`, `READY`, `GAPS`, `ACCEPTED`, or `TRANSFERRED` |
+| State | `DRAFT`, `READY`, `GAPS`, `WITHDRAWN`, `ACCEPTED`, or `TRANSFERRED` |
 | Work ID | `<work-id>` |
 | Subject ref | `<stable identifier for the handed-over work>` |
 | Subject revision | `<scope revision>` |
@@ -15,21 +15,24 @@
 | Prepared UTC | `<ISO-8601 timestamp>` |
 | Supersedes | `<prior packet commit/path or NONE>` |
 | Relay head | `<latest relay file or NONE>` |
+| Acceptance coordinate | `<verbatim receiver relay path and its commit, or NONE>` |
 
 ## Transfer intent
 
-State the operator's handover instruction verbatim, why this receiver is taking the work, and
-the moment ownership passes: acceptance plus completed divestiture — never dispatch, and never
-prompt delivery.
+Record the operator's handover instruction verbatim and why this receiver is taking the work.
+Ownership passes at `ACCEPTED` once the verified agreement is recorded
+and reachable in the shared packet. Until then the origin owns the work.
+The origin retains only the divestiture steps after acceptance.
+`TRANSFERRED` closes the handover.
 
 ## Responsibility inventory
 
-The full set being handed over, not one bounded outcome. Every row names the durable record it
-was swept from; a responsibility with no record outside this packet must say so explicitly.
+Cover the whole assignment. Link each row to the source that established
+it. If this packet is the first durable record of a duty, say so.
 
 ### In-flight work
 
-| Work | Current state | Next action | Source |
+| Work | Current state and last observed effect | Who acts next and when | Source |
 |---|---|---|---|
 | `<item>` | `<verified state>` | `<authorized next step>` | `<path/record>` |
 
@@ -60,23 +63,24 @@ was swept from; a responsibility with no record outside this packet must say so 
 | Source swept | Responsibilities found | Recorded at |
 |---|---|---|
 | decision ledger | `<items or NONE>` | `<path>` |
-| custodied missions | `<mission ids or NONE>` | `missions/<id>/` |
+| custodied missions | `<authorized reference or NONE>` | `<private channel>` |
 | task/TODO records | `<items or NONE>` | `<path>` |
 | watchers and standing ops | `<items or NONE>` | `<path>` |
 
-A source that could not be swept is a named gap, never silence.
+Report any source that could not be checked as a gap. Keep private
+mission records out of the packet. Verify any necessary steward change
+using the mission's own authority and records.
 
 ## Repository and source
 
 - **Repository:** `https://github.com/<owner>/<repo>`
 - **Canonical remote:** `<remote name and redacted URL>`
-- **Baseline parent:** `<commit inspected before packet publication>`
-- **Packet commit:** Use the 40-character commit embedded in the immutable prompt URL. It is not
-  duplicated inside this file because a Git commit cannot contain its own hash.
 - **Base branch:** `<branch>`
 - **Target access:** `<verified | operator-asserted | blocked>`
-- **Source rule:** Read linked files at the packet commit from the prompt URL. Later branch state is out of scope
-  unless a newer committed handoff supersedes this one.
+- **Current offer:** `<where both parties can check recipient, grant, withdrawal and shared decision>`
+
+Read the files at the packet commit in the prompt URL. Check the live
+offer separately. An unrelated branch edit can leave it in force.
 
 ## Context map
 
@@ -106,7 +110,7 @@ attachments, or the originating chat.
 
 - **Action and owner:** `<the receiver's first action after acceptance, or the origin's next preparatory step>`
 - **Authority:** `<resolvable instruction/grant; prior answers retained unless superseded>`
-- **Origin retains until divestiture completes:** `only the divestiture checklist below`
+- **Origin retains after acceptance:** `<outstanding checklist rows, or NONE>`
 
 ## Decisions already made
 
@@ -118,23 +122,42 @@ attachments, or the originating chat.
 
 ### ACCEPTED
 
-The receiver returns the acceptance envelope with `custody_accepted: yes`, restating the
-inventory — obligations, frontier, authority and its limits — and naming its first action. The
-origin verifies the read-back covers every inventoried row, then records `ACCEPTED` with the
-acceptance coordinate (the verbatim relay file and its commit). Acceptance is explicit
-agreement by the receiving executor; dispatch proves neither acceptance nor execution.
+Verify the intended receiver returned `custody_accepted: yes` for this `work_id` and the
+exact packet commit in the prompt. Check the subject revision and operator grant still
+apply. Verify all inventoried rows, the authority limits, escalation paths, open loops and
+first action against the read-back. Commit the verbatim receiver relay.
+Resolve all gaps before recording `ACCEPTED` in a later commit with the
+relay path and its commit. Verify the published decision in the shared
+packet. Only then may the receiver act as owner under its own authority.
+Record any required re-grant before the affected action.
+
+For overlapping work, identify how the next owner can tell whether an item
+already took effect. A missing acknowledgment settles neither ownership
+nor delivery. Resolve both before retrying. If either can change, use a
+shared operation that enforces both at the time of action or agree a safe
+pause between owners. Keep unrelated work moving.
 
 ### GAPS
 
-The read-back names responsibilities the packet omitted, or declines custody with reasons. The
-origin verifies each named gap against live state, amends the inventory, republishes at a new
-commit, and sends exactly one corrective pointer turn. A named gap is evidence the sweep and the
-read-back are working, not a failed transfer.
+Record any refusal, missing evidence, mismatched packet or incomplete inventory. The origin
+retains ownership. Refer a refusal to the operator. Check omissions against
+live state. Only for a confirmed correction, amend and republish when
+authorized at a new commit and send one corrective pointer. The corrected
+packet requires a new read-back.
 
 ### WITHDRAWN
 
-The operator cancels before acceptance. The origin resumes full ownership, records the
-withdrawal in the packet, and divests nothing.
+The operator cancels before acceptance. The origin keeps the work,
+records the withdrawal and divests nothing. A new offer, even on
+identical terms, needs a new packet commit and fresh agreement.
+An earlier reply leaves that new offer at `GAPS`. For an interrupted
+delivery, check the shared decision first. Retrying the same live offer
+keeps its packet commit. Do not undo an accepted transfer this way.
+
+### TRANSFERRED
+
+Record only after `ACCEPTED` and completion of the checklist below. Link each exit
+observation. This state says nothing about the receiver's future performance.
 
 ### Anti-proxy checks
 
@@ -160,15 +183,22 @@ withdrawal in the packet, and divests nothing.
 
 - `<unrelated work, interfaces, data, history, or invariants that must not be changed>`
 
-After `TRANSFERRED`, these boundaries re-anchor to the receiver's own authority chain; the
-packet's grants are recorded provenance, not standing authority over the receiver.
+From `ACCEPTED`, the receiver acts under its own authority chain. The packet preserves
+the provenance of each grant.
 
 ## Origin divestiture checklist
 
-The transfer completes when every row carries evidence, not when acceptance lands.
+Before publishing, list the applicable exit steps and what will prove each one. After
+`ACCEPTED`, record evidence per step or explain why a row does not apply. Until the last
+duty is discharged, retain `ACCEPTED` and identify the outstanding rows.
+Name the owner and next permitted step for each open duty. A watcher
+can keep running through an authorized handover. Verify the observer
+identity, who now receives its alerts and whether the origin was released.
+The acceptance record can also supply this evidence if it documents
+the observed change. A promise to take over leaves the duty open.
 
 - [ ] watchers and scheduled observers stopped or handed over — evidence: `<command result or handover record>`
-- [ ] credentials and keys handed over or revoked — evidence: `<record; never the secret itself>`
+- [ ] access transferred, reissued or revoked by the authorized owner — `<record only, never secrets>`
 - [ ] removed from review, approval, and notification loops — evidence: `<observation>`
 - [ ] steward change recorded in affected missions and ledgers — evidence: `<record path>`
 - [ ] origin residual obligations: `NONE`
@@ -180,13 +210,13 @@ Return only this envelope, with no conversational preamble:
 ```markdown
 schema: outsource-acceptance@1
 work_id: <work-id>
-based_on_commit: <40-character commit or explicit NONE>
+based_on_commit: <40-character packet commit, or NONE if declining>
 custody_accepted: yes | no
-understanding_readback: <the obligations, frontier, and authority now owned, restated>
+understanding_readback: <the obligations, frontier, escalation paths and authority understood>
 authority_acknowledged: <grants accepted with provenance, and any needing operator re-grant, or NONE>
 open_loops: <ids confirmed, amended, or newly surfaced, or NONE>
 first_action: <the next action the receiver will take and why>
-gaps_found: <responsibilities the packet omitted, or NONE>
+gaps_found: <omitted responsibilities, reasons for declining, or NONE>
 ```
 
 ## Context-erasure audit
@@ -198,7 +228,7 @@ gaps_found: <responsibilities the packet omitted, or NONE>
       authority that transfers.
 - [ ] Every authority grant carries provenance; grants that cannot transfer are named for
       operator re-grant.
-- [ ] Divestiture rows are complete and individually evidenced.
+- [ ] Each planned divestiture row names the evidence needed for closure.
 - [ ] The acceptance envelope shape is unambiguous.
 - [ ] Packet and canonical outbound prompt template are committed and pushed before state becomes `READY`.
 - [ ] The emitted prompt substitutes the receipt's 40-character packet commit for `{packet_commit}`.

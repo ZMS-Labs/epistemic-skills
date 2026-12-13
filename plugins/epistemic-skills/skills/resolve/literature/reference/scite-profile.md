@@ -5,7 +5,27 @@
 > (`mcp__scite__*`, server `https://api.scite.ai/mcp`). Live tool schema wins
 > over this file. Capabilities drift; auth state changes per session.
 
-## Headline findings
+## Current use
+
+Check only the capabilities the task needs. Use the live schema and current
+connector instructions. The dated observations below describe specific
+hosts. They grant no access, spending or maintenance authority.
+
+- **Access.** Where available and authorized, use the read-only
+  `search_collections` check before a reception pass. Record whether it
+  succeeded, required sign-in or was inconclusive. Omit collection details.
+  A timeout leaves access unknown.
+- **Coverage.** Inspect the returned fields for each paper. The July 17
+  authenticated search lacked citation contexts. The July 29 and August 15
+  anonymous searches returned contexts and notices. Retain actual notices
+  and contradictory evidence on either tier. Record missing coverage.
+  Neither a successful login nor a missing field establishes zero criticism
+  or a clean notice history.
+- **Authority.** Stay within the task's access and cost limits. Stop consuming
+  quota at the limit. Do not start a trial, change access or modify a
+  collection on the strength of a research request.
+
+## Headline findings (2026-07-17)
 
 1. **The server surfaced 24 tools** — far richer than the documented surface
    in `scite-first-contact.md` (which listed only literature search, Smart
@@ -61,7 +81,7 @@ Wellcome/EU), `search_patents`.
   `retraction_notices`, `isOa`/`oaStatus`/`license`.
   **Observed anonymous response fields: `title`, `url`, `doi` only.**
 
-## Server-shipped instructions (bind on this connector)
+## Server-shipped instructions (observed 2026-07-17)
 
 The server ships usage instructions (visible in the MCP server-instructions
 block). Key binding points, recorded verbatim in intent: never fabricate
@@ -73,7 +93,7 @@ workflow = discover broadly, then `dois`+targeted `term` per section
 "discussion conclusion"); plan 3–5 diverse specific queries; verify
 bibliographic fields against retrieved records and flag discrepancies.
 
-## Auth semantics (the critical part)
+## Auth semantics (observed 2026-07-17)
 
 - Anonymous calls **succeed with HTTP-200-shaped slim results** for a small
   free quota. There is NO in-band indication of the degraded tier. A run that
@@ -86,13 +106,12 @@ bibliographic fields against retrieved records and flag discrepancies.
 - Collections tools fail loudly when anonymous (same sign-in error) even
   before quota exhaustion.
 
-### MANDATORY auth canary (every evidence-research run using Scite)
+### Collections check on that host
 
-Before the reception pass, call `search_collections` (no args, read-only,
-cheap). Signed-in → returns `{collections, total}`. Anonymous → errors with
-the sign-in message. **If the canary fails, Scite is UNAUTHENTICATED: stamp
-matrix rows `reception: UNVERIFIED (Scite unauthenticated)` and do NOT treat
-slim search_literature results as reception evidence.**
+The read-only `search_collections` call took no arguments. Signed-in access
+returned `{collections, total}`. Anonymous access returned the sign-in
+message. The original protocol marked those slim anonymous results
+`reception: UNVERIFIED (Scite unauthenticated)`.
 
 ## AUTHENTICATED re-probe (2026-07-17, OAuth completed via /mcp)
 
@@ -185,14 +204,13 @@ Confirmed the 2026-07-29 anonymous-rich regime and added one structural finding:
 
 ---
 
-## First-contact protocol (retained for the next drift event)
+## When the surface changes
 
-1. `ToolSearch("+scite")` → load ALL scite tool schemas in one call.
-2. Record verbatim: tool names, parameters, server-shipped instructions.
-3. Probe each capability with a cheap known-answer call (e.g.
-   10.1038/s41586-020-2649-2) and record: response shape, whether contexts
-   are included or need a second call, rate limits, auth failures.
-4. Rewrite this profile (dated, "re-check live" header retained).
-5. Update `resolve/literature/METHOD.md` ONLY if the observed surface
-   contradicts its engine-role assumptions.
-6. Commit + push (canonical skills live in git), redeploy the skill cache.
+Record the host, date, relevant schema, observed response and remaining
+limits in the task's evidence record. A schema inspection needs no live
+probe. Run a known-answer check only if the task needs it and access and
+capacity are authorized.
+
+Update this profile or the method only within authorized repository
+maintenance. Preserve dated observations. Commit, push, publication and
+cache deployment each require authority covering that action.

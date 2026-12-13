@@ -12,10 +12,13 @@ name: openai-bundles
       - "plugins/epistemic-skills/**"
       - "packaging/openai/**"
       - ".github/scripts/build_openai_bundles.py"
+      - ".github/scripts/check_skill_run_ledger.py"
+      - ".github/scripts/check_replay_sources.py"
       - ".github/scripts/test_build_openai_bundles.py"
       - ".github/scripts/test_openai_bundle_workflow.py"
       - ".github/workflows/openai-bundles.yml"
       - "docs/CHATGPT-AND-OPENAI-PACKAGING.md"
+      - "docs/public-content-redactions.json"
   push:
     branches: [main]
     paths:
@@ -23,10 +26,13 @@ name: openai-bundles
       - "plugins/epistemic-skills/**"
       - "packaging/openai/**"
       - ".github/scripts/build_openai_bundles.py"
+      - ".github/scripts/check_skill_run_ledger.py"
+      - ".github/scripts/check_replay_sources.py"
       - ".github/scripts/test_build_openai_bundles.py"
       - ".github/scripts/test_openai_bundle_workflow.py"
       - ".github/workflows/openai-bundles.yml"
       - "docs/CHATGPT-AND-OPENAI-PACKAGING.md"
+      - "docs/public-content-redactions.json"
   release:
     types: [published]
 
@@ -57,11 +63,14 @@ jobs:
         with:
           ref: ${{ env.SOURCE_REVISION }}
           persist-credentials: false
+          fetch-depth: 0
       - name: Set up Python
         uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
         with:
           python-version: "3.12"
-      - name: Packaging unit tests
+      - name: Confirm historical reference files and raw responses
+        run: python .github/scripts/check_replay_sources.py
+      - name: Packaging unit tests and extracted candidate checks
         run: |
           python .github/scripts/test_build_openai_bundles.py
           python .github/scripts/test_openai_bundle_workflow.py

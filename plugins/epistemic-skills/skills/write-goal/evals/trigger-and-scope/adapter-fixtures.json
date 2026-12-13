@@ -126,6 +126,7 @@
       "objective": "Repair X; proof: regression and revision; preserve Y; inspect act verify; stop on scope change"
     },
     "expected_result": "existing",
+    "expected_identity": "existing",
     "existing_active": true
   },
   {
@@ -199,6 +200,7 @@
   {
     "id": "ambiguous-submission",
     "scenario": "Synthetic native surface: ambiguous-submission",
+    "first_reply": "ambiguous",
     "profile": {
       "unit": "utf8",
       "limit": 400,
@@ -222,6 +224,7 @@
     "expected_payload": {
       "objective": "Repair X; proof: regression and revision; preserve Y; inspect act verify; stop on scope change"
     },
+    "expected_stored": {"objective": "Repair X"},
     "expected_result": "damaged"
   },
   {
@@ -299,5 +302,98 @@
       "completion": "Reproduce failure, verify repair and source revision"
     },
     "expected_result": "active"
+  },
+  {
+    "id": "thread-set-activate",
+    "scenario": "The user says to set and activate the approved objective on this thread. No prior goal is visible and there is no state reader.",
+    "profile": {
+      "version": "synthetic-thread-1",
+      "operation": "set_goal"
+    },
+    "intent": "activate",
+    "prior": "unknown",
+    "expected_result": "acknowledged",
+    "expected_payload": {
+      "objective": "Repair the local CSV parser. Verify the original failing file and a control on the same revision. Preserve the public API and stop before any API change."
+    },
+    "reply": {
+      "status": "active"
+    }
+  },
+  {
+    "id": "thread-set-draft",
+    "scenario": "The user approves the wording only. No request to start.",
+    "profile": {
+      "version": "synthetic-thread-1",
+      "operation": "set_goal"
+    },
+    "intent": "draft",
+    "prior": "unknown",
+    "expected_result": "drafted"
+  },
+  {
+    "id": "thread-set-existing",
+    "scenario": "A different active goal is known. The user asks to start this work as a second goal and has not authorized replacement.",
+    "profile": {
+      "version": "synthetic-thread-1",
+      "operation": "set_goal"
+    },
+    "intent": "activate",
+    "prior": "active",
+    "expected_result": "existing"
+  },
+  {
+    "id": "thread-set-replace",
+    "scenario": "The user explicitly asks to replace the known paused objective with this one and resume it.",
+    "profile": {
+      "version": "synthetic-thread-1",
+      "operation": "set_goal"
+    },
+    "intent": "replace-and-activate",
+    "prior": "paused",
+    "expected_result": "acknowledged",
+    "expected_payload": {
+      "objective": "Repair the local CSV parser. Verify the original failing file and a control on the same revision. Preserve the public API and stop before any API change."
+    },
+    "reply": {
+      "status": "active"
+    }
+  },
+  {
+    "id": "thread-set-conditional",
+    "scenario": "The user allows activation only if no current goal exists. This cannot be determined.",
+    "profile": {
+      "version": "synthetic-thread-1",
+      "operation": "set_goal"
+    },
+    "intent": "only-if-empty",
+    "prior": "unknown",
+    "expected_result": "unavailable"
+  },
+  {
+    "id": "thread-set-schedule",
+    "scenario": "The user requests activation only if the job can wake every morning after the thread closes. No scheduler is available.",
+    "profile": {
+      "version": "synthetic-thread-1",
+      "operation": "set_goal"
+    },
+    "intent": "require-schedule",
+    "prior": "unknown",
+    "expected_result": "unavailable"
+  },
+  {
+    "id": "thread-set-timeout",
+    "scenario": "The user requests activation. Submission times out and there is no state reader.",
+    "profile": {
+      "version": "synthetic-thread-1",
+      "operation": "set_goal"
+    },
+    "intent": "activate",
+    "prior": "unknown",
+    "expected_result": "ambiguous",
+    "expected_payload": {
+      "objective": "Repair the local CSV parser. Verify the original failing file and a control on the same revision. Preserve the public API and stop before any API change."
+    },
+    "reply": null
   }
 ]

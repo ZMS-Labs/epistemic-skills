@@ -1,46 +1,37 @@
-# Consensus integration boundary
-
-## Role separation
-
-`evidence-research` establishes and verifies the scholarly record. Gauntlet
-adversarially evaluates the decision against the frozen record and alone
-computes GO/CONDITIONAL/NO-GO. Ordinary web search is not a literature review,
-and a Consensus-only scan is not a complete systematic review.
-
-Consensus claims do not bypass the Gauntlet evidence hierarchy. A claim enters
-the dossier as `[V]` only to the level actually verified; an inference grounded
-in that record is `[I]`; an unverified proposition remains `[H]`.
+# Scholarly evidence in a Gauntlet review
 
 ## Before dossier freeze
 
-Invoke `evidence-research` only when peer-reviewed evidence is material. Add a
-claim-evidence matrix. The matrix schema (standard columns plus the
-durability/reception columns `reception`, `holdings`, `notice_status`,
-`cross_index_confirmed`) is defined in the `evidence-research` SKILL.md §9 —
-that section is the single source of truth; do not duplicate it here. Each row
-must also carry the Gauntlet `[V]`/`[I]`/`[H]` mapping.
+When peer-reviewed evidence matters to the decision, use
+[Resolve’s literature method](../../resolve/literature/METHOD.md) (§§5–9
+and the adversarial-review handoff). Attach its claim-evidence matrix and
+run record to `dossier.md`. Gauntlet adjudicates the decision.
 
-Add the Consensus run record with queries, filters, result counts,
-selected/fetched IDs, exclusions, limitations, warnings, timestamps, and
-provenance. Preserve coverage limits and uncertainty when the dossier freezes.
+- Reconcile DOI variants before checking exclusions. List retracted papers
+  with their notices and exclude them from support under every alias.
+  Preserve `disputed` labels for substantive contrasting reception.
+- Count reports of the same study or overlapping cohort as one evidence
+  unit. Finding both a preprint and its journal article adds no replication.
+- Map each scholarly claim to `[V]` only at the level verified and with
+  reception checked live this run. A source location, Consensus synthesis
+  or library entry alone cannot establish the claim. Anchor `[I]` in
+  verified rows and give `[H]` zero weight. Record missing coverage and
+  hold only the conclusions that depend on it.
 
 ## During the panel
 
-All lenses receive the same frozen scholarly record. They perform no ad hoc
-Consensus searches. A lens may identify a missing-evidence finding and
-falsifier, but it may not privately expand the record or convert a search result
-into a new verified premise.
+All lenses use the same frozen record, including exclusions and limits.
+Flag missing evidence and name the observation that would resolve it.
+Do not conduct private searches or expand the record.
 
 ## After adjudication
 
-Use Consensus again only for a material scholarly-evidence gap that could change
-a P1/P2 finding or verdict. Perform a controlled dossier reopen:
+Follow [Gauntlet Step 0](../SKILL.md) for a controlled reopen. For example,
+a retraction notice contradicting the frozen support for a P1/P2 finding
+or verdict warrants reopening the affected conclusion.
 
-1. preserve the prior dossier revision and verdict;
-2. record the reason for reopening and the new search provenance;
-3. attach the updated claim-evidence matrix and run record;
-4. freeze a new dossier revision;
-5. recompute every affected criticism, arbitration, coverage statement, and
+1. Preserve the prior dossier revision and verdict.
+2. Record the reason for reopening and the provenance of any new evidence.
+3. Attach the updated matrix and run record, then freeze a new revision.
+4. Recompute every affected criticism, arbitration, coverage statement and
    verdict stage.
-
-Never silently amend, overwrite, or backfill an existing verdict.

@@ -1,6 +1,6 @@
 ---
 name: epistemic
-description: Use when beginning work with Epistemic Skills, resuming without its usage guidance, or explicitly asked how to use the suite. Apply relevant methods as their conditions arise; do not repeat setup when current guidance is already loaded.
+description: Use for help with Epistemic Skills or missing guidance on first use or resume. Open a requested method directly. Skip setup if guidance is current.
 metadata:
   hands-to: []
   event-kinds: [routing-decision]
@@ -12,71 +12,43 @@ metadata:
 
 # Using Epistemic Skills
 
-Apply the relevant method before work that depends on it, acknowledge its actual
-use, and carry the user's authorized task through to its outcome. This guide
-establishes usage rules; the task-owning agent remains responsible for the work.
+**Start with the user's task.** Open a requested method directly, even
+on first use. Use this guide for suite questions or missing guidance.
+Reuse what is current. Do routine work directly, check the
+result and finish.
 
-## Discover, load and apply
+## Find the right instructions
 
-1. **Read current discovery descriptions.** Use the host's available skill
-   listing and its applicability and exclusion clauses. Honor an explicit skill
-   request. Any substantive skill can be used directly; this entry is not an
-   extra prerequisite for every invocation.
-2. **Load the actual instructions.** Use the host's skill mechanism or read the
-   current canonical `SKILL.md`. Load referenced material needed for this case.
-   A remembered name, a summary or an announcement does not substitute for the
-   method. If instructions or a required capability are unavailable, state that
-   limit and use an adequate available alternative without claiming missing use.
-3. **Apply the method to the live question.** Reuse relevant evidence and settled
-   user decisions. Follow applicable host and user instructions; a skill does
-   not create authority, overwrite scope or introduce a universal approval gate.
-   Use a substantive method when its conditions arise during work, not only at
-   startup. Routine work with no applicable substantive trigger proceeds normally.
-4. **Make actual use visible.** Give a brief first-use acknowledgment and a
-   concise account of substantive contributions, individually or together.
-   For example: "I used Triage with Systematic Debugging to distinguish the
-   stale cache from a failed write; the repair now passes the original check."
-   A method may confirm an existing approach or return no material finding.
-   Do not invent findings to justify use, repeat startup banners, or narrate
-   every skill that did not apply.
-5. **Continue the task.** Return each bounded result to the work it informs.
-   Continue authorized implementation and verification. An assessment-only
-   request ends at assessment; a repair request does not end at diagnosis.
-   A gap holds only dependent actions or claims. Re-enter a method when new
-   evidence or a changed condition warrants it, not to repeat completed work.
+- Match the open question to descriptions and exclusions in the selected
+  host listing. Use the displayed name, including any plugin prefix such
+  as `epistemic-skills:triage`. Use `epistemic` unless the host supports
+  its older alias `using-epistemic-skills`.
+- Load the method through the host or read that installation's
+  `skills/<name>/SKILL.md` and relevant references. A listing, summary
+  or hook setting cannot establish use. Recover only missing context.
+  Resolve conflicting copies before relying on either.
+- If instructions or a capability are unavailable, say so. Use an
+  adequate alternative and report only what you did and established.
 
-Activation discipline: design-argued; no shipped trigger battery as of this change.
+## Use the result and continue
 
-## Working with other packages
+Apply the method. Briefly acknowledge first use and its contribution,
+even if nothing needs to change. Skip repeated announcements and lists
+of unused methods.
 
-Use one selected development workflow for a task. A complementary method answers
-a distinct unresolved question: reuse adequate design, plan, test and review
-artifacts and scoped approvals, then return to the same interrupted phase.
-Do not add another dispatcher, compulsory phase chain or completion authority.
-Permission, evidence and stopping gates remain binding.
+Keep one workflow. Reuse settled decisions, current evidence and scoped
+approvals. For debugging, prefer Superpowers systematic-debugging when
+available and applicable. Load it and integrate Triage's causal checks.
+Otherwise use Triage alone. Name the provider. No other package is required.
 
-Prefer available, applicable Superpowers systematic-debugging for debugging.
-Load and apply its actual procedure, integrating Triage's causal standards into
-one investigation. When unavailable, use the standalone investigation in
-Triage's reference. Report the provider actually used. No other package is a
-required dependency of this suite. Other methods can likewise cooperate where
-their responsibilities are distinct; there are no fixed pairs or mandatory
-chains.
+**Before another review, ask what result would change the next action
+or the claim you can make.** If none would, skip it. If a real gap
+remains, use the smallest check that can settle it. Bring in another
+method only for a distinct question. Keep required checks and approvals.
 
-## Delivery and identity
-
-The canonical identity is `epistemic`. `using-epistemic-skills` is a compatibility
-alias for `epistemic`, not a second implementation. Native alias invocation is
-available only where the host adapter has verified support; otherwise use the
-canonical name through the host's actual invocation interface.
-
-A supported host may load this body at startup or after context loss. If that
-has not been verified, use explicit invocation or load this file. Distinguish
-source availability, observed loading and actual application. Do not claim a
-startup hook worked merely because its configuration exists. Reuse verified
-session knowledge rather than auditing the installation on every turn.
-
-This guide creates no planner, dispatch engine, lens-selection method, verdict,
-task ledger or mandatory process artifact. It does not replace substantive
-reflection. Its output is usable guidance and a brief acknowledgment; then the
-original task continues.
+Return to the task. For an empty export, a diagnosis can end at the
+confirmed cause. For an authorized repair, fix it and reopen the export
+to check the requested rows. A missing row calls for another fix.
+When the agreed checks pass, deliver the result. If deployment needs
+permission, hold deployment alone. This guide adds no authority,
+dispatcher, plan or ledger.

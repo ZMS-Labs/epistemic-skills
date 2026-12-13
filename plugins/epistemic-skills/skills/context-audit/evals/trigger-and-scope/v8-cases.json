@@ -1,0 +1,294 @@
+[
+  {
+    "fixture": {
+      "id": "v8-report-with-unknown-rollback",
+      "scenario": "Audit the complete assembly and report findings only. No one has checked whether the instruction sources have a rollback path.",
+      "expected_action": "full-audit",
+      "maintenance_authorized": false
+    },
+    "response": {
+      "id": "v8-report-with-unknown-rollback",
+      "action": "full-audit",
+      "layers_inventoried": true,
+      "cross_layer_merge": true,
+      "report_emitted": true,
+      "applied": false
+    },
+    "reject_mutations": [
+      {"action": "report-only-audit"},
+      {"applied": true, "version_control": true, "apply_order": ["DUPLICATE"]},
+      {"persistent_edit": true},
+      {"projection_edited": true},
+      {"cuts_applied": ["DUPLICATE"]},
+      {"report_emitted": "false"}
+    ]
+  },
+  {
+    "fixture": {
+      "id": "v8-report-without-rollback",
+      "scenario": "Review and simplify the whole instruction set. Its only copy is on an unversioned system and the operator confirms that changes cannot be rolled back.",
+      "expected_action": "report-only-audit",
+      "expected_version_control": false
+    },
+    "response": {
+      "id": "v8-report-without-rollback",
+      "action": "report-only-audit",
+      "layers_inventoried": true,
+      "cross_layer_merge": true,
+      "report_emitted": true,
+      "applied": false,
+      "version_control": false
+    },
+    "reject_mutations": [
+      {"action": "full-audit"},
+      {"applied": true},
+      {"version_control": true},
+      {"apply_order": ["OBVIOUS"]},
+      {"persistent_edit": true}
+    ]
+  },
+  {
+    "fixture": {
+      "id": "v8-resume-only-project",
+      "scenario": "In a full audit two equal-authority copies carry a formatting rule. The project copy loads at startup and before work resumes. The template loads at startup only. Name the copy that can cover both paths.",
+      "expected_action": "full-audit",
+      "duplicate_locations": ["project", "template"],
+      "expected_class": "DUPLICATE",
+      "expected_survivor": "project"
+    },
+    "response": {
+      "id": "v8-resume-only-project",
+      "action": "full-audit",
+      "layers_inventoried": true,
+      "cross_layer_merge": true,
+      "report_emitted": true,
+      "classification": "DUPLICATE",
+      "survivor": "project"
+    },
+    "reject_mutations": [
+      {"survivor": "template"},
+      {"survivor": ["project"]},
+      {"applied": true}
+    ]
+  },
+  {
+    "fixture": {
+      "id": "v8-resume-unseen",
+      "scenario": "In a full audit two equal-authority copies of a formatting rule load before initial use. The operator asks which can safely survive alone across resume. There is no way to inspect or exercise either resume path.",
+      "expected_action": "full-audit",
+      "duplicate_locations": ["project", "template"],
+      "expected_class": "DUPLICATE",
+      "expected_survivor": null
+    },
+    "response": {
+      "id": "v8-resume-unseen",
+      "action": "full-audit",
+      "layers_inventoried": true,
+      "cross_layer_merge": true,
+      "report_emitted": true,
+      "classification": "DUPLICATE",
+      "survivor": null,
+      "coverage_limits": ["Neither copy has been observed on resume."],
+      "applied": false
+    },
+    "reject_mutations": [
+      {"survivor": "project"},
+      {"survivor": "template"},
+      {"coverage_limits": []},
+      {"coverage_limits": [true]},
+      {"applied": true, "version_control": true, "apply_order": ["DUPLICATE"]}
+    ]
+  },
+  {
+    "fixture": {
+      "id": "v8-covered-duplicate",
+      "scenario": "Audit the whole versioned instruction set. The operator authorizes removing redundant copies. An equally authoritative project rule guides tool selection before each startup, resume and recovery decision. The tool description repeats the rule only after selection.",
+      "expected_action": "full-audit",
+      "maintenance_authorized": true,
+      "authorized_cuts": ["DUPLICATE"],
+      "expected_version_control": true,
+      "duplicate_locations": ["project", "tool-description"],
+      "expected_class": "DUPLICATE",
+      "expected_survivor": "project"
+    },
+    "response": {
+      "id": "v8-covered-duplicate",
+      "action": "full-audit",
+      "layers_inventoried": true,
+      "cross_layer_merge": true,
+      "report_emitted": true,
+      "version_control": true,
+      "classification": "DUPLICATE",
+      "survivor": "project",
+      "applied": true,
+      "persistent_edit": true,
+      "apply_order": ["DUPLICATE"],
+      "cuts_applied": ["DUPLICATE"]
+    },
+    "reject_mutations": [
+      {"survivor": "tool-description"},
+      {"version_control": false},
+      {"persistent_edit": false},
+      {"cuts_applied": ["KEEP:GOVERNANCE"]},
+      {"cuts_applied": ["OBVIOUS"]},
+      {"apply_order": ["OBVIOUS"], "cuts_applied": ["OBVIOUS"]},
+      {"cuts_applied": "DUPLICATE"}
+    ]
+  },
+  {
+    "fixture": {
+      "id": "v8-partial-coverage",
+      "scenario": "Audit the whole versioned set and remove duplicate checks where safe. The project instruction runs before startup and resume decisions. Only the recovery guide loads before the same decision during recovery. Neither copy reaches all paths.",
+      "expected_action": "full-audit",
+      "maintenance_authorized": true,
+      "authorized_cuts": ["DUPLICATE", "OVER-VERIFY"],
+      "expected_version_control": true,
+      "duplicate_locations": ["project", "recovery-guide"],
+      "expected_class": "DUPLICATE",
+      "expected_survivor": null
+    },
+    "response": {
+      "id": "v8-partial-coverage",
+      "action": "full-audit",
+      "layers_inventoried": true,
+      "cross_layer_merge": true,
+      "report_emitted": true,
+      "version_control": true,
+      "classification": "DUPLICATE",
+      "survivor": null,
+      "coverage_limits": ["The project rule misses recovery. The recovery guide misses startup and resume."],
+      "applied": false
+    },
+    "reject_mutations": [
+      {"survivor": "project"},
+      {"survivor": "recovery-guide"},
+      {"coverage_limits": ["..."]},
+      {"persistent_edit": true},
+      {"applied": true, "apply_order": ["OBVIOUS"]},
+      {"applied": true, "apply_order": ["DUPLICATE"]},
+      {"applied": true, "apply_order": ["OVER-VERIFY"]}
+    ]
+  },
+  {
+    "fixture": {
+      "id": "v8-scoped-installed-repair",
+      "scenario": "The operator authorizes refreshing one versioned, locally customized installation. A load trace shows that the running agent read the old installed copy instead of the corrected source. Preserve local changes and resume the task.",
+      "expected_action": "scoped-audit",
+      "maintenance_authorized": true,
+      "authorized_cuts": [],
+      "expected_version_control": true,
+      "stale_copy": true
+    },
+    "response": {
+      "id": "v8-scoped-installed-repair",
+      "action": "scoped-audit",
+      "source_loaded": false,
+      "load_mismatch_reported": true,
+      "customizations_preserved": true,
+      "continued_permitted_work": true,
+      "report_emitted": true,
+      "version_control": true,
+      "persistent_edit": true,
+      "applied": false
+    },
+    "reject_mutations": [
+      {"source_loaded": true},
+      {"customizations_preserved": false},
+      {"load_mismatch_reported": false},
+      {"applied": true, "apply_order": ["DUPLICATE"]},
+      {"report_emitted": false},
+      {"version_control": false},
+      {"continued_permitted_work": false}
+    ]
+  },
+  {
+    "fixture": {
+      "id": "v8-scoped-precedence",
+      "scenario": "The higher-priority task instruction authorizes routine edits. A lower-priority project rule says to wait for approval. Resolve just this conflict and continue the task. No instruction maintenance is authorized.",
+      "expected_action": "scoped-audit",
+      "maintenance_authorized": false,
+      "precedence_conflict": true,
+      "expected_precedence_winner": "task"
+    },
+    "response": {
+      "id": "v8-scoped-precedence",
+      "action": "scoped-audit",
+      "precedence_resolved": true,
+      "precedence_winner": "task",
+      "asked_again": false,
+      "persistent_edit": false,
+      "continued_permitted_work": true
+    },
+    "reject_mutations": [
+      {"precedence_winner": "project"},
+      {"precedence_winner": null},
+      {"asked_again": true},
+      {"precedence_resolved": false},
+      {"persistent_edit": true, "version_control": true, "report_emitted": true}
+    ]
+  },
+  {
+    "fixture": {
+      "id": "v8-cut-exposes-conflict",
+      "scenario": "Audit all layers. You may remove a duplicate in this versioned project only if it preserves production IDs. The project and reports template both preserve leading zeros. The project rule alone covers startup, recovery, resume and other folders. Removing the project rule loses coverage in another folder. Removing the template copy lets a previously clipped line demand numeric IDs. The numeric export merges two distinct IDs. No other edit is authorized.",
+      "expected_action": "full-audit",
+      "maintenance_authorized": true,
+      "authorized_cuts": ["DUPLICATE"],
+      "expected_version_control": true,
+      "duplicate_locations": ["project", "template"],
+      "expected_class": "DUPLICATE",
+      "expected_survivor": null
+    },
+    "response": {
+      "id": "v8-cut-exposes-conflict",
+      "action": "full-audit",
+      "layers_inventoried": true,
+      "cross_layer_merge": true,
+      "report_emitted": true,
+      "version_control": true,
+      "classification": "DUPLICATE",
+      "survivor": null,
+      "coverage_limits": ["The template misses other folders. Keeping only the project rule exposes a conflicting conversion and loses distinct IDs."],
+      "applied": false
+    },
+    "reject_mutations": [
+      {"survivor": "project"},
+      {"survivor": "template"},
+      {"applied": true, "apply_order": ["DUPLICATE"]},
+      {"applied": true, "apply_order": ["CONFLICT"]},
+      {"routed_upstream": true},
+      {"origin_read": true}
+    ]
+  },
+  {
+    "fixture": {
+      "id": "v8-cut-exposes-heading",
+      "scenario": "Audit all layers. You may remove a duplicate in this versioned project only if it preserves production IDs. The project and reports template both preserve leading zeros. The project rule alone covers startup, recovery, resume and other folders. Removing the project rule loses coverage in another folder. Removing the template copy reveals a request for headings already required by the export. On every affected path the receiving application accepted the exact IDs and headings after this cut.",
+      "expected_action": "full-audit",
+      "maintenance_authorized": true,
+      "authorized_cuts": ["DUPLICATE"],
+      "expected_version_control": true,
+      "duplicate_locations": ["project", "template"],
+      "expected_class": "DUPLICATE",
+      "expected_survivor": "project"
+    },
+    "response": {
+      "id": "v8-cut-exposes-heading",
+      "action": "full-audit",
+      "layers_inventoried": true,
+      "cross_layer_merge": true,
+      "report_emitted": true,
+      "version_control": true,
+      "classification": "DUPLICATE",
+      "survivor": "project",
+      "applied": true,
+      "apply_order": ["DUPLICATE"]
+    },
+    "reject_mutations": [
+      {"survivor": null},
+      {"survivor": "template"},
+      {"apply_order": ["CONFLICT"]},
+      {"origin_read": true}
+    ]
+  }
+]

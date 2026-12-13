@@ -99,7 +99,7 @@ def minimal_record(outcome: str = "underdetermined", selected_option=None) -> di
     }
 
 
-def assert_v2_production_contract() -> None:
+def assert_v2_production_contract():
     skill_text = (SKILL_ROOT / "METHOD.md").read_text(encoding="utf-8")
     theory_text = (SKILL_ROOT / "theory-battery.md").read_text(encoding="utf-8")
     router_text = (PACKAGE_ROOT / "skills" / "metacognate" / "SKILL.md").read_text(encoding="utf-8")
@@ -116,7 +116,7 @@ def assert_v2_production_contract() -> None:
         "derivation-correctness-by-envelope",
         "empirical-fact-without-observation",
         "gauntlet-independence",
-        "A `reversal` rejects a premise or proposal; it does not by itself select a replacement",
+        "A `reversal` rejects a premise or proposal. A replacement requires a separate authorized decision.",
         "Product/version semantics require an exact official source pin at every tier that emits a record",
         "Cross-check these observable cues before marking a family",
         "Coverage `modules` entries use the registry's exact unversioned `module_id`",
@@ -171,7 +171,13 @@ def assert_v2_production_contract() -> None:
 
     validator = SKILL_ROOT / "validate_record.py"
     valid_example = SKILL_ROOT / "examples" / "valid-formal-rigor-record.json"
-    record_schema_path = ROOT / "formal-rigor-record.schema.json"
+    record_schema_path = SKILL_ROOT / "reference" / "formal-rigor-record.schema.json"
+    # The original fixture response schema resolves a sibling file. Preserve
+    # that contract while making the subject independent of the eval tree.
+    require(record_schema_path.read_bytes() == (ROOT / record_schema_path.name).read_bytes(),
+            "runtime and fixture record schemas differ")
+    require("reference/formal-rigor-record.schema.json" in skill_text and "evals/" not in skill_text,
+            "the method must be usable without the evaluation directory")
     require(validator.is_file(), "missing standalone formal-rigor-record@2 validator")
     require(valid_example.is_file(), "missing valid formal-rigor-record@2 example")
     record_schema = json.loads(record_schema_path.read_text(encoding="utf-8"))
@@ -195,15 +201,136 @@ def assert_v2_production_contract() -> None:
     single_option["decision_frame"]["alternatives"] = [
         {"id": "proposal", "kind": "option", "description": "The design under review."}
     ]
-    require(
-        not any("null-option" in error for error in module.validate_record(single_option)),
-        "validator incorrectly requires a null option for single-option justification",
-    )
+    require(module.validate_record(single_option), "renamed option left a stale choice")
+    single_option["synthesis"]["selected_option"] = "proposal"
+    require(not module.validate_record(single_option), "a single proposal needs no status quo")
+    return module.validate_record
+
+
+def check_choices(score, validate):
+    """An unrestricted fixture still needs an unambiguous decision."""
+    truth = {"fixture_id": "choice", "expected_invocation": ["standard"], "synthesis": {}}
+
+    def check(record, failure=None):
+        response = {"response": "formal-rigor-fixture-response@1", "fixture": "choice",
+                    "invocation": "standard", "record": record, "claim_assessments": []}
+        result = score.score_fixture(truth, response)
+        errors = validate(record)
+        require(bool(errors) == bool(failure), (record["synthesis"], errors))
+        require(score.validate_record(record) == result["failures"], result)
+        require(result["structural_pass"] == (failure is None), result)
+        if failure:
+            require(failure in result["dimensions_failed"], result)
+
+    example = json.loads((SKILL_ROOT / "examples" / "valid-formal-rigor-record.json").read_bytes())
+    check(example)
+    require("@" in example["derivations"][0]["module"], "preserve derivation version provenance")
+    example["coverage"][4]["modules"] = [example["derivations"][0]["module"]]
+    require(any(f["dimension"] == "S3" for f in score.validate_record(example)),
+            "the registry requires bare module IDs in coverage")
+
+    for outcome in ("conditional", "reversal"):
+        check(minimal_record(outcome, None))
+        check(minimal_record(outcome, "A"))
+        check(minimal_record(outcome, "a"), "S8")
+    for outcome in ("pareto-set", "underdetermined", "reversible-probe"):
+        check(minimal_record(outcome, None))
+        for winner in ("A", "null"):
+            check(minimal_record(outcome, winner), "S8")
+    for winner in ("A", "null"):
+        check(minimal_record("dominance", winner))
+    for winner in (None, "", "C", " A", 1, [], {}):
+        check(minimal_record("dominance", winner), "S8")
+    missing = minimal_record()
+    del missing["synthesis"]["selected_option"]
+    check(missing, "S8")
+    for value in ([], False, None):
+        check(dict(minimal_record(), synthesis=value), "S8")
+    for field, value in (("kind", "other"), ("description", None), ("description", " ")):
+        malformed = minimal_record()
+        malformed["decision_frame"]["alternatives"][1][field] = value
+        check(malformed, "S2")
+
+    row = minimal_record("conditional", "A")
+    alternatives = row["decision_frame"]["alternatives"]
+    alternatives.reverse()
+    check(row)
+    for value in ("A", " ", "", None, 1, [], {}):
+        alternatives[0]["id"] = value
+        check(row, "S2")
+    del alternatives[0]["id"]
+    check(row, "S2")
+    for items in (None, {}, [], [None], [alternatives[-1]], [alternatives[1]] * 2):
+        row["decision_frame"]["alternatives"] = items
+        check(row, "S2")
+    row["decision_frame"]["alternatives"] = [alternatives[1]]
+    check(row)
+    # The task may require a fork even though one proposal is valid in isolation.
+    truth["decision_frame"] = {"null_option_required": True}
+    response = {"response": "formal-rigor-fixture-response@1", "fixture": "choice",
+                "invocation": "standard", "record": row}
+    result = score.score_fixture(truth, response)
+    require(result["dimensions_failed"] == ["S2"], result)
+    # No string ID can stand for the absence of a fixture obligation.
+    row = minimal_record("conditional", "A")
+    row["decision_frame"]["alternatives"][2]["id"] = "__unspecified__"
+    truth["synthesis"] = {"selected_option": "__unspecified__"}
+    response["record"] = row
+    require(score.score_fixture(truth, response)["dimensions_failed"] == ["S8"], "lost exact ID")
+    row["synthesis"]["selected_option"] = "__unspecified__"
+    require(score.score_fixture(truth, response)["structural_pass"], "literal ID was rejected")
+
+
+def check_source_pins(score, validate, truth, pin):
+    """Only the declared official source on a cited derivation discharges S9."""
+    record = minimal_record(outcome=truth["synthesis"]["allowed_outcomes"][0])
+    record["coverage"][2].update(status="fired", modules=["transaction-histories"])
+    sources = {"primary_theory": ["theory"], "official_product_docs": [pin]}
+    derivation = {
+        "id": "d1", "module": "transaction-histories", "construct": "Repeatable Read",
+        "model": "PostgreSQL 18", "sources": sources, "steps": [], "counterexample": None,
+        "preconditions": [{"id": "p1", "statement": "Version 18", "status": "verified"}],
+        "fact_mapping": [{"precondition_id": "p1", "claim_class": "observation", "anchor": pin}],
+        "result": {"state": "conditional", "statement": "Bounded to the supplied history."},
+        "residual_mismatch": [],
+    }
+    record["derivations"] = [derivation]
+    assessment = {"id": "c1", "state": truth["claims"][0]["allowed_states"][0], "derivation_ids": ["d1"]}
+    response = {"response": "formal-rigor-fixture-response@1", "fixture": truth["fixture_id"],
+                "invocation": "standard", "skip_reason": None, "focused_output": None,
+                "record": record, "claim_assessments": [assessment]}
+    require(not validate(record), validate(record))
+    result = score.score_fixture(truth, response)
+    require(result["structural_pass"], result)
+    for bad in (None, [], {}, True, dict(record, derivations={}), dict(record, excluded_from_support=[pin])):
+        require(validate(bad), "validator accepted malformed record")
+        require(not score.score_fixture(truth, dict(response, record=bad))["structural_pass"], bad)
+    for bad in (None, [], {}, {"primary_theory": []}, dict(sources, primary_theory=[{}]),
+                dict(sources, excluded_from_support=[pin]), dict(sources, official_product_docs=[pin, pin]),
+                dict(sources, official_product_docs=pin), dict(sources, official_product_docs=[" "]),
+                dict(sources, official_product_docs=[{}])):
+        derivation["sources"] = bad
+        require(validate(record), f"validator accepted {bad}")
+        require(not score.score_fixture(truth, response)["structural_pass"], bad)
+    for misplaced in ({"excluded_from_support": [pin]}, {"primary_theory": [pin]}, {}):
+        derivation["sources"] = dict({"primary_theory": [], "official_product_docs": []}, **misplaced)
+        result = score.score_fixture(truth, response)
+        require({"dimension": "S9", "reason": f"required source pins missing: {[pin]}"} in result["failures"], result)
+    # A valid source on an unrelated derivation still does not support c1.
+    record["derivations"].append(dict(derivation, id="d2", sources=sources))
+    for refs in (["d1"], ["unknown"], [], ["d2", "d2"], ["d2", {}]):
+        assessment["derivation_ids"] = refs
+        require(not score.score_fixture(truth, response)["structural_pass"], refs)
+    assessment["derivation_ids"] = ["d1", "d2"]
+    require(score.score_fixture(truth, response)["structural_pass"], "cited official pin rejected")
+    record["derivations"][1]["id"] = "d1"
+    require(validate(record) and not score.score_fixture(truth, response)["structural_pass"], "ambiguous IDs passed")
 
 
 def main() -> int:
-    assert_v2_production_contract()
+    validate = assert_v2_production_contract()
     score = load_score_module()
+    check_choices(score, validate)
     inventory = score.load_inventory(ROOT / "fixtures")
     require(set(inventory) == EXPECTED_FIXTURES, "fixture inventory does not match the approved 22-case matrix")
     require(sum(v["kind"] == "trap" for v in inventory.values()) == 18, "expected 18 traps")
@@ -220,6 +347,7 @@ def main() -> int:
         require(source["product"] == "PostgreSQL" and source["version"] == "18", "product source is not version pinned")
         require(source["canonical_url"] == "https://www.postgresql.org/docs/18/transaction-iso.html", "product source URL is not canonical")
         require(source["retrieved"] == "2026-07-23", "source snapshot date is not pinned")
+        check_source_pins(score, validate, inventory[fixture_id], source["id"])
 
     dominance_facts = json.loads(
         (ROOT / "fixtures" / "cc-04-authorized-dominance" / "artifacts" / "facts.json")
@@ -395,6 +523,9 @@ def main() -> int:
 
     with tempfile.TemporaryDirectory() as tmp:
         invalid_path = Path(tmp) / "invalid.response.json"
+        invalid_path.write_text('{"official_product_docs":[],"official_product_docs":["fresh"]}', encoding="utf-8")
+        failed = score.score_response_path(inventory["cc-03-postgresql18-rationale-correct"], invalid_path)
+        require("duplicate JSON field" in failed["failures"][0]["reason"], failed)
         invalid_path.write_text('{"response":"formal-rigor-fixture-response@1"}}', encoding="utf-8")
         failed = score.score_response_path(inventory["cc-02-comparison-bound-is-valid"], invalid_path)
         require(

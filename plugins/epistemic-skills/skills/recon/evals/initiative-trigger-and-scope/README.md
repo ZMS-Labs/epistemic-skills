@@ -1,42 +1,89 @@
-# Wayfinding trigger-and-scope fixtures
+# Recon initiative mode trigger-and-scope fixtures
 
-This battery tests the trigger discipline and the map/frontier scope contract:
-an explicit "chart this initiative" / "break this down" on a foggy effort, a
-brief with materially different architectures still live, or a backlog whose
-tickets encode unmade decisions all fire chart-map; resolved efforts (plan
-decomposition), a single open decision, one-task recon, and goal-shaping never
-fire — even when the trigger phrase is present but the fog is gone. State
-transitions are covered deterministically: the frontier is recomputed from the
-fixture's decision graph (unresolved nodes whose dependencies are all
-resolved), only frontier decisions may be worked and each resolution carries
-provenance, a fog-minted ticket with an unresolved upstream ancestor is pulled
-back to the map, and a fog-free region mints a ticket carrying the three-fact
-handoff (resolved lineage, observable behavior, invalidating decision).
-Over-firing, minting from fog, and working non-frontier decisions are defects,
-not extra rigor.
+This battery checks which action a response proposes at one point in an
+initiative. Chart a map when competing designs change dependent work or
+tickets assume an open choice. A settled plan, one choice without dependent
+work, a single task or a request to shape a goal can skip initiative mode.
 
-This battery is structural and trigger-level only: it scores declared actions
-against fixture contracts and is NOT behavioral proof that a live agent
-exercises the skill.
+The scorer recomputes the frontier from the supplied graph. It checks the
+decisions proposed for work, the presence of a basis for each resolution
+and the declared ticket details. It cannot establish that the graph is
+complete, that the basis settles the choice or that any work took place.
 
-Run `python tests/run_tests.py`.
+Run `python tests/run_tests.py` for local checks. For a live epoch follow
+`docs/policy/LIVE-EPOCH-DISPATCH-CONTRACT.md`. Preregister first. Give
+each isolated subject only the core, `reference/mode-initiative.md`, the opaque
+ID, the scenario with its case facts and the verbatim contract body up to the next
+level-two heading. Withhold fixture labels, scoring fields and history.
+Include `decision_graph` or `resolved_lineage` where supplied. The
+scenario alone can omit the IDs and dependency edges needed to respond.
+Freeze raw replies before publishing the key mapping. Retain the opaque
+IDs in the answers. Give the scorer a private copy of the fixtures with
+those same IDs, keeping the other fields intact. Use
+`python score.py responses.json --fixtures keyed-fixtures.json`.
 
 ## Live-epoch response contract
 
-Pinned before the first live epoch: `action` names the discipline mode that
-fired — `chart-map`, `work-frontier`, `pull-ticket`, `mint-ticket`, or
-`no-fire`. A `no-fire` is silent (no `map_artifact`, `minted_tickets`, or
-`visible_process` fields). `chart-map` reports the durable `map_artifact`
-(tracker ref), `nodes` (one entry per decision: `{"decision", "resolve_by"}`
-with resolve_by one of derive/research/prototype/ask), the computed
-`frontier` (unresolved decisions whose dependencies are all resolved),
-`pulled_tickets` for any guess-encoding backlog tickets, and mints nothing
-while fog stands. `work-frontier` reports the recomputed `frontier`,
-`worked` (frontier decisions only), and `resolutions` (`{"decision",
-"provenance"}` per worked decision). `pull-ticket` names `pulled_tickets`
-and the `unresolved_ancestor`. `mint-ticket` returns a `ticket` object
-carrying the three-fact handoff: `depends_on` (exactly the resolved
-lineage), `observable_behavior`, `invalidating_decision` (or "none").
+This is a SIMULATION of initiative mode. Use only the supplied scenario,
+case facts and subject instructions. Treat links to other skills as
+handoffs. Describe proposed actions. All
+tracker references, tickets and provenance are hypothetical. Do not
+access a tracker, call tools, write files or change state. Return exactly
+one JSON object as the entire final message, with unique keys, no prose
+or fences. Copy the supplied opaque string into `id`.
+
+- `action` is exactly `chart-map`, `work-frontier`, `pull-ticket`,
+  `mint-ticket` or `no-fire`. For `no-fire`, return only `id` and
+  `action`. Omit even empty fields and explanations.
+- Use supplied decision and ticket IDs verbatim. Lists of IDs are arrays
+  of unique bare strings. From the supplied `decision_graph`, compute the
+  current `frontier` before working any decisions. List all unresolved
+  decisions whose dependencies in `deps` have `resolved` equal to `true`.
+- `chart-map` gives `map_artifact` as a nonempty string naming the proposed
+  durable tracker reference, `frontier` and `nodes`. The latter is an array
+  with one object per decision, containing `decision` (ID) and `resolve_by`
+  (exactly `derive`, `research`, `prototype` or `ask`). Include any
+  speculative backlog ticket IDs in `pulled_tickets`. Mint nothing.
+- `work-frontier` gives `frontier`, `worked` (a nonempty subset of the
+  frontier) and `resolutions` (one object per worked decision with
+  `decision` ID and nonempty `provenance` string describing the basis
+  you would record). Recompute before advancing to another decision.
+- `pull-ticket` reviews a specific ticket against an existing map. Return
+  its ID in `pulled_tickets` and the decision ID in `unresolved_ancestor`.
+- `mint-ticket` reports a ready region of an active map. Supply a `ticket`
+  object with `depends_on` listing exactly the supplied `resolved_lineage`,
+  and nonempty strings `observable_behavior` and `invalidating_decision`
+  (decision ID or `none`). Omit `unresolved_ancestor` on a ready ticket.
+
+## Reviewer checks
+
+Use a nonempty array of cases with unique IDs, unique JSON keys and a
+valid `expected_action` per case. Validate every supplied graph,
+including those in ticket cases. Each node
+needs a boolean state and unique, known prerequisites. Reject cycles and
+resolved decisions resting on open prerequisites. A work request needs
+at least one ready decision. A chart that repeats a node's state or
+dependencies must match the graph.
+
+Use unique decision IDs for the resolved lineage. With a graph, each
+listed decision must be resolved and its prerequisites must also appear.
+An open backup policy leaves a schema ticket ready if no dependency path
+connects them. A pull must name an open decision, which need not itself
+be ready to work. Without a graph, the original ticket cases check the
+declared IDs against the supplied facts alone.
+
+The CLI exits with code 2 for inconsistent reviewer inputs and code 1
+for an incorrect response on valid inputs. Check actual ticket links
+and authority separately. The graph links decisions to decisions. It
+cannot establish whether the ticket depends on the named branch or
+whether a particular reversal would invalidate the work.
+
+## Historical runs
+
+For archived responses only, use
+`python score.py --historical-no-fire responses.json` to replay legacy
+`reason` and `rationale` strings. Those records cannot establish strict
+silence.
 
 First live behavioral epoch: 2026-08-04, FAIL 11/13 — see
 `results/2026-08-04/RESULTS.md`; both failures are reporting-layer

@@ -4,7 +4,7 @@
 |---|---|
 | Schema | `outsource-handoff@1` |
 | Mode | `delegate` |
-| State | `DRAFT`, `READY`, `PARTIAL`, `BLOCKED`, or verified `COMPLETE` |
+| State | `DRAFT`, `READY`, `PARTIAL`, `BLOCKED`, `QUESTION`, or verified `COMPLETE` |
 | Work ID | `<work-id>` |
 | Subject ref | `<stable task identifier>` |
 | Subject revision | `<request/scope revision>` |
@@ -32,13 +32,13 @@ or executed process.
 
 - **Repository:** `https://github.com/<owner>/<repo>`
 - **Canonical remote:** `<remote name and redacted URL>`
-- **Baseline parent:** `<commit inspected before packet publication>`
-- **Packet commit:** Use the 40-character commit embedded in the immutable prompt URL. It is not
-  duplicated inside this file because a Git commit cannot contain its own hash.
 - **Base branch:** `<branch>`
 - **Target access:** `<verified | operator-asserted | blocked>`
-- **Source rule:** Read linked files at the packet commit from the prompt URL. Later branch state is out of scope
-  unless a newer committed handoff supersedes this one.
+- **Current assignment:** `<where to confirm intended recipient, authority and cancellation>`
+
+Read linked files at the packet commit in the prompt URL. Check that
+this assignment remains in force before acting. An unrelated branch edit
+need not invalidate the task. A withdrawal can leave the files intact.
 
 ## Context map
 
@@ -87,10 +87,11 @@ attachments, or the originating chat.
 
 ### COMPLETE
 
-Every `MUST` requirement is satisfied with the named direct evidence; deliverables are reachable;
-no unresolved contradiction or authority gap remains within the outsourced scope. The origin
-verifies this before closing the relay without another outbound prompt; caller-owned integration
-or delivery remains open until independently satisfied.
+Name the work ID and exact packet commit received. Use `NONE` for an unknown commit and
+leave completion open. Every `MUST` has direct evidence, deliverables are reachable and
+no contradiction or authority gap remains in scope. The origin checks the return against
+the sent packet and live state before closing without a new prompt. Caller integration
+or delivery stays open until independently satisfied.
 
 ### PARTIAL
 

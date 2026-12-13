@@ -55,6 +55,14 @@ jobs:
         uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
         with:
           python-version: "3.12"
+      - name: Local evidence checker negative controls
+        run: python plugins/epistemic-skills/evals/test_replay.py
+      - name: Reject ambiguous decisions in response arrays
+        run: python plugins/epistemic-skills/evals/test_response_fields.py
+      - name: Skill battery controls and preserved response replays
+        run: python plugins/epistemic-skills/evidence.py
+      - name: Landing exercise against a local consumer
+        run: python plugins/epistemic-skills/examples/landing/test_demo.py
       - name: Epistemic event contract tests
         run: python plugins/epistemic-skills/contracts/epistemic-events/test_epistemic_events.py
       - name: Compile epistemic event verifier
@@ -135,6 +143,9 @@ jobs:
             if python "$score" --results-dir "$1"; then
               echo "expected scorer failure for $1" >&2
               exit 1
+            else
+              # Only a scored FAIL counts. Invalid evidence must stop CI.
+              test "$?" -eq 1
             fi
           }
           expect_pass "$results/skilled/run-1"
@@ -214,6 +225,16 @@ jobs:
             plugins/epistemic-skills/evals/epistemic-flexibility/audit_enforcement_language.py \
             plugins/epistemic-skills/evals/epistemic-flexibility/behavioral/score_behavior.py \
             plugins/epistemic-skills/evals/epistemic-flexibility/behavioral/run_tests.py \
+            plugins/epistemic-skills/evals/selection.py \
+            plugins/epistemic-skills/evals/test_selection.py \
+            plugins/epistemic-skills/skills/decision-ledger/evals/trigger-and-scope/score.py \
+            plugins/epistemic-skills/skills/decision-ledger/evals/trigger-and-scope/tests/run_tests.py \
+            plugins/epistemic-skills/skills/evidence-locked-uat/evals/trigger-and-scope/score.py \
+            plugins/epistemic-skills/skills/evidence-locked-uat/evals/trigger-and-scope/tests/run_tests.py \
+            plugins/epistemic-skills/skills/gauntlet/evals/trigger-and-scope/score.py \
+            plugins/epistemic-skills/skills/gauntlet/evals/trigger-and-scope/tests/run_tests.py \
+            plugins/epistemic-skills/skills/resolve/derivation/evals/trigger-and-scope/score.py \
+            plugins/epistemic-skills/skills/resolve/derivation/evals/trigger-and-scope/tests/run_tests.py \
             plugins/epistemic-skills/evals/proportionality/score.py \
             plugins/epistemic-skills/evals/proportionality/run_tests.py \
             plugins/epistemic-skills/skills/resolve/derivation/evals/formal-rigor-v2-fixtures/score.py \
@@ -285,7 +306,7 @@ jobs:
             : > "$RUNNER_TEMP/base-ledger.jsonl"
           fi
           python .github/scripts/check_ledger_append_only.py             --base "$RUNNER_TEMP/base-ledger.jsonl" --current .ledger/entries.jsonl
-      - name: v6 workflow oracle audit (ES6-ORACLE-AUDIT)
+      - name: Skill frontmatter and v6 workflow oracle audit (ES6-ORACLE-AUDIT)
         run: |
           # PyYAML is this suite's one non-stdlib dependency (the audit parses
           # workflow YAML; the script's own error text names pip install as the
@@ -294,6 +315,8 @@ jobs:
           # 2026-08-18: on main it sat behind the fail-fast public-content
           # failure PR #195 fixes, and draft PRs skipped the job entirely.
           pip install --quiet pyyaml
+          python .github/scripts/test_skill_frontmatter.py
+          python plugins/epistemic-skills/hooks/test_usage_context.py
           python .github/scripts/test_v6_audit_workflow_oracles.py
           python .github/scripts/v6_audit_workflow_oracles.py
       - name: v6 candidate packet generator self-test

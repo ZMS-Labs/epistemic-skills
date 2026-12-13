@@ -1,4 +1,4 @@
-> **Applies to:** epistemic-skills v7.3.0.
+> **Applies to:** epistemic-skills v8.0.0.
 
 # A small glossary
 
@@ -11,6 +11,8 @@ These terms name practical distinctions used throughout the handbook.
 | **Host / harness** | The application or runtime providing the agent's tools and instruction loading | A CLI, IDE, or desktop agent application |
 | **Consumer** | The thing that actually uses a changed artifact | The process that loads a configuration |
 | **Oracle** | The observation or rule used to judge a claim | Reloading and observing a persisted setting |
+| **Replay** | Applying a scoring rule to saved answers | Checking the effect of a corrected answer key on the same answers |
+| **Epoch** | A recorded round of trials under specified conditions | New answers collected from a named model using one version of a method |
 | **Negative control** | A deliberately unsuitable or failing case that should not pass | A seeded missing field rejected by a validator |
 | **Load-bearing claim** | A fact whose truth changes the next decision or action | Which revision is currently deployed |
 | **Provenance** | Recoverable information about where evidence came from | Source revision, observation time, and receipt |

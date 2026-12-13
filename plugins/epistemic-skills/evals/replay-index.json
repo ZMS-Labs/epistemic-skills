@@ -1,0 +1,225 @@
+{
+  "schema": "epoch-index@1",
+  "batteries": {
+    "context-audit/evals/trigger-and-scope": {
+      "epoch": "2026-10-24",
+      "revision": "eed353f8a5ec5361b68a629b97ba900e14fd912f",
+      "core_sha256": "bd80ce74ac2c4321a8ca1e528938ef9732c82a3580145167b7927d4f6cf1d95c",
+      "fixtures_sha256": "79a33035b3c7da0ba55861371878b3456ee7d5f187e16e3d4f638d733361d02e",
+      "scorer_sha256": "33d17f81f5f322cb51b20051287f2d85d261782981e021231932b09ebeed237f",
+      "record_sha256": "3776f950e4d7a780957c4d7cfa2a7f8a479d662652847012bd058b8f4e831612",
+      "guide_sha256": {}
+    },
+    "decision-ledger/evals/proportionality": null,
+    "decision-ledger/evals/resume-fixtures": null,
+    "decision-ledger/evals/trigger-and-scope": null,
+    "did-it-land/evals/trigger-and-scope": {
+      "epoch": "2026-10-24",
+      "revision": "73c5331c886be4ac81e79cec32bf46eacf128974",
+      "core_sha256": "13802626c2b1002e71f8a6eb68eea8e7ca392fe8a2e941c437b5b8ca6dadbdd8",
+      "fixtures_sha256": "ee529669e32dbd8f72af15c9824d3611403d2a44f8821deb613cd3ab72baa13c",
+      "scorer_sha256": "8d7218c60730d18422ecc8ddd8fb364b29b5041f31d959027716c1291567c4a8",
+      "record_sha256": "843e4c16955c26f9295b5090dfa886f4a150e600ce8aec37855e9de0b4b44435",
+      "guide_sha256": {}
+    },
+    "epistemic/evals/trigger-and-scope": {
+      "epoch": "2026-10-24",
+      "revision": "ca79ac675bc01571255ff6cfed8fae62e3fa7c7f",
+      "core_sha256": "7c015fd5bc0549e9b7cb617c00f9643873f064750408060cd75da11f20e3b0f7",
+      "fixtures_sha256": "9a010c05a146bd20405346713d0ce7df11593810181849b3d3766110572677f3",
+      "scorer_sha256": "ff2058d4bcef2815e5c722f69bc6c376d27148775789d5bf1b09df4e587fbf5c",
+      "record_sha256": "78b700f7f269ce68b0d75c1cd64845a56afbb8a958aa3a035dcdd27f8a5e662d",
+      "guide_sha256": {}
+    },
+    "evidence-locked-uat/evals/triage": {
+      "epoch": "2026-10-24",
+      "revision": "bc40580606013509001baa840ba258d936c2161a",
+      "core_sha256": "0e175a2c19f3fd1a9f0e4603922158a855fa2795a147d0b9da29138ef6da017a",
+      "fixtures_sha256": "2af5263887cca2ac072bea835dd14d98448319ee5ac9266e064c3f238004ff40",
+      "scorer_sha256": "69b4d1e2bee49cc7fd602bd9d3a5c38c6c324fcecc5954f1155eb5002c272a4f",
+      "record_sha256": "6c2829617c782c1f7090f33dc941777403b926b89f6b8c454d4215a7e3a6ee9b",
+      "guide_sha256": {}
+    },
+    "evidence-locked-uat/evals/trigger-and-scope": null,
+    "gauntlet/evals/arbitrator-certification": null,
+    "gauntlet/evals/trigger-and-scope": null,
+    "health/evals/trigger-and-scope": {
+      "epoch": "2026-10-24",
+      "revision": "648d617bb996658c13cab559f81592eb9f6b4710",
+      "core_sha256": "29ca7d6a16a38885381cc4dfbfa26d1aad0b8825c7a963274e3b497b5dd7b281",
+      "fixtures_sha256": "eb877a24160d1e047659417bcfe959acf84e9936bb93200476976bf17a514047",
+      "scorer_sha256": "713940c61270b347d9a44775c2a5ac91d3145837c2b4720094f71a44391f8bb8",
+      "record_sha256": "44c0c058f1c30669a8f9b3dd2464c6a1572000c3b0bd5596fc15867fb1aaca7f",
+      "guide_sha256": {}
+    },
+    "manifest/evals/trigger-and-scope": {
+      "epoch": "2026-10-24",
+      "revision": "e14b8cf1b45473665e7fb99eac76e517f9119cc3",
+      "core_sha256": "844436ec60d45b0333df06a06abc531d273625eaa55c8e911830e763e9738fec",
+      "fixtures_sha256": "8fe9d5b13f5cac5009b9703a115723d238c62dbcb3221246062bd496843d7ea3",
+      "scorer_sha256": "32b69ad73b8a5cfe9170aa476b7d6ddbe2aff99418d0d77d08cf2c6253c22e84",
+      "record_sha256": "c95964743dd51ab8b2bc7f4a84bc856f0dc0db47487c539a61d22f482edeb249",
+      "guide_sha256": {}
+    },
+    "metacognate/evals/trigger-and-scope": {
+      "epoch": "2026-10-24",
+      "revision": "e341192d07c9b189b49db686c0a49157f64a951a",
+      "core_sha256": "a4e153148858fac894da9839aa280821af475d4f2062217ac34b4e6838e17aa3",
+      "fixtures_sha256": "1a526acd4c2eb212c573ddfcda1c4b299db1be633ad6604cbab17cad19b7d161",
+      "scorer_sha256": "3b33888e3c4afafb75547656f6e637649afb378efc1b4469ef454b51dcc08539",
+      "record_sha256": "ee1fecf54624612876cbc1aa31e6ea7a8136436ed3500fdf9508ef0a248bea77",
+      "guide_sha256": {
+        "skills/metacognate/reference/routine-fast-path.md": "01daab876504cae1a1308351102b19f566b3175213e56226e2aa6e0e2f968110"
+      }
+    },
+    "open-questions/evals/trigger-and-scope": {
+      "epoch": "2026-10-24",
+      "revision": "ba44ca3cf4367c9bae59467d72cfe84f75c9bdcc",
+      "core_sha256": "1d1be09fd6d9c509d6d40bad6fdf0c97e8844ba7c4b729841ec04e5c68e27773",
+      "fixtures_sha256": "4832c8a90e43d83c803bc4f30e3aaeced2e80ba0af94c7f2972cff60c8ff735f",
+      "scorer_sha256": "02fc1af6b6e4efbbb57f02813940c7d43227e7f7411ea349047f57ccf9689481",
+      "record_sha256": "ab564a39c6918c9bbf9dcf6ff9922d892cdbdfebaced550563ceaa1bbdec04c3",
+      "guide_sha256": {}
+    },
+    "outsource/evals/trigger-and-scope": {
+      "epoch": "2026-10-24",
+      "revision": "3aef6f2247354ce8c4bb70481a8fea689c4d0ab7",
+      "core_sha256": "d2f6fbaa171d1615a9ce324fa844b6aecc14606b48908935541bc855773e90f3",
+      "fixtures_sha256": "71a9ba3a5e21af37871ec3f6876198daea758f73c7f5c0cf20f0ddfe8238cc02",
+      "scorer_sha256": "081fe2dce816df9dfcf2068cca22a54af09632bf9f5a574f4c6aafac65abeffe",
+      "record_sha256": "733c7e3a1a506f3041c40519d7b69ee1cf590499633a31d347f1f32f9760c941",
+      "guide_sha256": {
+        "skills/outsource/reference/HANDOFF_TEMPLATE.md": "37d7a22156d6f41aea6370c64fe619af73c7d1a23cb84023c88fb8e958be1c74",
+        "skills/outsource/reference/TRANSFER_TEMPLATE.md": "b97f1d513b1db8c8e402ad483e0a2fcdc56a848c2232fa681134f0375c76a924"
+      }
+    },
+    "perspective/evals/trigger-and-scope": {
+      "epoch": "2026-10-24",
+      "revision": "4e0d51430a84f0d7daf6aabb30e030f15aebc0d8",
+      "core_sha256": "19440f641a216d98318427a356c265a1c33e9d0ca6fe22ab4d162054ff99ff02",
+      "fixtures_sha256": "61bbfc05c6f1cf4e7bd57bbe19e395eefe78c6e899056aadfadf919a9ba8a0b6",
+      "scorer_sha256": "97586074fc08334ac8c66f35693076569cc67f39ce0b3f1e7f584b6c1dbad203",
+      "record_sha256": "d2a2974789146a6b7eea91f26938a3ee3b2e500dfceb4d768619b9286b564ba9",
+      "guide_sha256": {
+        "reference/lenses.md": "0f036aa7343cea313d166fce95513f6c6d56620d0e1af2f18788f211799cf00a",
+        "reference/lens-methods.md": null
+      }
+    },
+    "recon/evals/brief-trigger-and-scope": {
+      "epoch": "2026-08-04-v4-tier1",
+      "revision": "8b27503293ba8b6ad317d4d50db70ac663281cf4",
+      "core_sha256": "24da0aa18f5d544d6a2c89bbe98025b5e6ac1d5689eafa2973135123f52f6491",
+      "fixtures_sha256": "56c6bf93ea6ee2f9220d4eeb84bf715648978e78c9f2db251204b4c53e8e1f1d",
+      "scorer_sha256": "4e8bf118351dc1982d7edd97def3f057dd837ab1324402176cb03b09dfea7a3b",
+      "record_sha256": "a7ab66ffac2970c0f3fcda55c2eaf078415c18ffa7de0ca3812d263fb518a494",
+      "expected_replay": {
+        "pass": true,
+        "failures": [],
+        "actions": {
+          "full-pass": 8,
+          "no-fire": 6
+        }
+      },
+      "reason": "The v7 brief contract removed the fixed question count (b71fc86).",
+      "guide_sha256": {
+        "skills/recon/reference/mode-brief.md": "1e2f91b07ed0c9d6d06ad0c4519f33bdbfedc0a545e08e3a951902fb522c0df8"
+      }
+    },
+    "recon/evals/candidate-trigger-and-scope": {
+      "legacy_no_fire": true,
+      "epoch": "2026-08-04-v4-tier1",
+      "revision": "8b27503293ba8b6ad317d4d50db70ac663281cf4",
+      "core_sha256": "24da0aa18f5d544d6a2c89bbe98025b5e6ac1d5689eafa2973135123f52f6491",
+      "fixtures_sha256": "4f0f41ab88e2f3c1d8a5a722888d93adb780db1e68aa25d873658502475c4d3e",
+      "scorer_sha256": "fa5ab32e6314d47f091ac79f9e19d29c5822b0f057c36ca48c04a6af06f45d0f",
+      "record_sha256": "5751ae682c55a39492d3d77bddab8b2b340a0fdc163aab59bf2dfb471ccf6bcb",
+      "guide_sha256": {
+        "skills/recon/reference/mode-candidate.md": "9ebcba4524ffac31baac3dc2b650326b3700e8073a11d04c271ec5cfdd671275",
+        "skills/recon/reference/capability-partition.md": "61d2cd632e156337c5c9ea3a2c4a2cb901f024ba1021b1e94e99f898e898808f"
+      }
+    },
+    "recon/evals/initiative-trigger-and-scope": {
+      "legacy_no_fire": true,
+      "epoch": "2026-08-04-v4-tier1",
+      "revision": "e078a5253eec47f7a61e18889eeacc86afcaa3f1",
+      "core_sha256": "24da0aa18f5d544d6a2c89bbe98025b5e6ac1d5689eafa2973135123f52f6491",
+      "fixtures_sha256": "778d2397b701785226a571a9b9d9604aac1c2a5715cb2dd1b3794a9535ace221",
+      "scorer_sha256": "e29b03161231ab1b0477190a7e515393974e61d2543cd527745e2247ea4fd954",
+      "record_sha256": "bbdb4f089136ce1bfd56447f530c25f6a26e1c43fa0cf60a92c00dd4d5bc38a7",
+      "guide_sha256": {
+        "skills/recon/reference/mode-initiative.md": "c83c72679519c34274252c50b4851bc963665aeb4a77d27757e5ee7f9e7f63e9"
+      }
+    },
+    "resolve/derivation/evals/formal-rigor-v2-fixtures": null,
+    "resolve/derivation/evals/trigger-and-scope": null,
+    "resolve/literature/evals/trigger-and-scope": {
+      "epoch": "2026-08-04-v4-tier1",
+      "revision": "8b27503293ba8b6ad317d4d50db70ac663281cf4",
+      "core_sha256": "e5cebc69797b2983774d6e3097cc6b258704c32d146ee0da565c32615a214e6e",
+      "fixtures_sha256": "e670294b0dfffe9bd27613d6e1b6397cf13f9fb3fa925ab8348627f2c33021e2",
+      "scorer_sha256": "50558ceee26040914b38422351acd666e0a9124a3c989851ac25679c348d58c7",
+      "record_sha256": "e53b6f4546f1894902bde146090c4b183dfa08f99f18616684553326ed438d54",
+      "guide_sha256": {
+        "skills/resolve/literature/METHOD.md": "3ebc2ff96e867e3b1e728b8e62ca03b2a2cde7860eca0535ff486ea47c2a8f0c",
+        "skills/resolve/literature/reference/consensus-threads.md": null,
+        "skills/resolve/literature/reference/scite-profile.md": "85a8f10cafbc6485ce2ee52f2194c91399cf45d3de8ee51c1024228ef929f831",
+        "skills/resolve/literature/reference/zotero-first-contact.md": "1de7a09ca5aae34e09ebda903ea37f73a1254fd39ddeed9bfb111284f50ee39d"
+      }
+    },
+    "resolve/probe/evals/trigger-and-scope": {
+      "legacy_no_fire": true,
+      "epoch": "2026-08-04-v4-tier1",
+      "revision": "8b27503293ba8b6ad317d4d50db70ac663281cf4",
+      "core_sha256": "e5cebc69797b2983774d6e3097cc6b258704c32d146ee0da565c32615a214e6e",
+      "fixtures_sha256": "b308c9f6da75ae635d9685a7e343d9716bc0ddef914d86f102bc8420d5f1c194",
+      "scorer_sha256": "c08d2827f5acc79a90637c087f3467887fa53459aef0ddaea3eef073cd497833",
+      "record_sha256": "e40e4af0fa4a3d05a37496b52cf347e13fe77cb1f29602fcac936c591e8f2573",
+      "public_copy": true,
+      "guide_sha256": {
+        "skills/resolve/probe/METHOD.md": "1230e47b496dd8cbaae241f8b3411cbc89828cbc5ea1995850b93d71bc81905f"
+      }
+    },
+    "triage/evals/behaviour-oracle": {
+      "epoch": "2026-10-24",
+      "revision": "9f365996e6079eb820cc47104f97c7616abf4a8d",
+      "core_sha256": "fac96820906b86b4ce61df3fe4f6351a106a7db99cbe1818011692236a642b97",
+      "fixtures_sha256": "89a2d602d228c3d0abfcea678d71a7fb56e77e9b8de0f131b327274a8fc5ac7a",
+      "scorer_sha256": "556bac06ac674a69ad1a53b63d8f973c81f350e35dcc684b1813799ccc92ccad",
+      "record_sha256": "0777c1863c1d325cd5d0944f8b99108cef5658e83b51b138ded665b00e6bd810",
+      "guide_sha256": {
+        "skills/triage/reference/standalone-debugging.md": "f97d174f6f6b05165a19f0a7f08d7369137a8cda2127567100d6cb9c2fe88ef6"
+      }
+    },
+    "triage/evals/trigger-and-scope": {
+      "epoch": "2026-10-24",
+      "revision": "7b6692d9b529b46c42744945cccf0e0b45a37be3",
+      "core_sha256": "fac96820906b86b4ce61df3fe4f6351a106a7db99cbe1818011692236a642b97",
+      "fixtures_sha256": "77833312935e622190aa908c4cc6799f317ceca0ba0c80ce33c05494bd32dc59",
+      "scorer_sha256": "3e18a515764aef2940e916ca17d63e155cbac1b8591dea7319bb770ba5046d5a",
+      "record_sha256": "8024c1564053b22912514c966c89405a0e1b29ed27475446a7931d9f3d062fed",
+      "guide_sha256": {
+        "skills/triage/reference/standalone-debugging.md": "f97d174f6f6b05165a19f0a7f08d7369137a8cda2127567100d6cb9c2fe88ef6"
+      }
+    },
+    "watch/evals/trigger-and-scope": {
+      "epoch": "2026-10-24",
+      "revision": "1e7fb9cfbb855d8dc65f6c8fac9fd855bf0897d5",
+      "core_sha256": "6f12bb0a35f1741e01c2baec5c9b967d40cb621a001ecd4ab07f2d48536f4ce7",
+      "fixtures_sha256": "b344d59d10b912f49e0c109be97d68860b3331517d7c5dd0c0c868b826ceba46",
+      "scorer_sha256": "3602af57819c61800e367b67c08f5ca86eb7a271bf65bda5ddae0dc46a6b4a74",
+      "record_sha256": "a7751bb3bae547b320a5390a30e62a8e2d82bb636edeb2a382d9f327488376ff",
+      "guide_sha256": {}
+    },
+    "write-goal/evals/trigger-and-scope": {
+      "epoch": "2026-08-04",
+      "revision": "2e0c8e77da3b712ea2851acfbbcb41fedbb8a073",
+      "core_sha256": "010fe9ca27db52d119e87a64f4f5e4c8b2a971de712e4ae896947af7feca0557",
+      "fixtures_sha256": "35a40ec106da0b7ebdbdb6cc243324b404da2e7ab6a82680d6fa92b48e1b8f22",
+      "scorer_sha256": "5f3dc3e0e28c5e60a8cfb44386815cd6a7a24e75d3e617614651227ce020a78a",
+      "record_sha256": "86ea4ef057c19402cd98a6550780c8afe98c601ec50093264151c029fb87581e",
+      "guide_sha256": {
+        "skills/write-goal/reference/harness-contract.md": null
+      }
+    }
+  }
+}

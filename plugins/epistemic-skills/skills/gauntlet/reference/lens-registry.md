@@ -12,6 +12,45 @@ schemas add explicit procedures, possible results (including no material finding
 revision conditions, limits and stopping. Historical v1 snapshots retain their
 original interpretation and retired entries preserve their original replay fields.
 
+### Reading and updating cards
+
+The [shared directory](../../../reference/lens-methods.md) contains
+available procedures by role and capability. Selection cautions come
+from `contraindications`. Review them against the actual task. The
+selector uses lexical hints and cannot establish applicability.
+Preserve role and method-family limits even when reusing a card.
+
+In a skills-only installation, consult `roster/INDEX.md` for evaluators
+or find any current role by display name in `roster/registry.json`.
+From this skill directory, request one exact, available ID.
+
+```sh
+python scripts/render_roster.py --lens forensic-accountant
+```
+
+This prints one card without editing the views or convening a panel.
+Check **Evidence needed**, **Exclusions** and **Procedure** before
+reporting a finding. Use **Revise when** to seek contrary evidence.
+For example, reconciling a total can settle an arithmetic issue while
+leaving the forecast uncertain. Missing, duplicate and retired IDs
+fail lookup. Without Python use the matching current card in its group.
+
+Run `python scripts/render_roster.py --check` or
+`python scripts/validate_roster.py` to check the generated files.
+Read the scope in the result. A roster-only check covers the group
+views and index. A full check also compares `reference/lens-methods.md`
+with the registry. It checks for the selection guide and its link,
+without grading the advice in the guide.
+
+Keep the two scripts together. If `reference/lenses.md` is missing
+from the package, restore it from the matching source. Preserve any
+unrecognized file before repairing a partial installation. From the
+Gauntlet directory in a trusted checkout, run
+`python scripts/render_roster.py` to rebuild missing or stale generated
+files, then check again. Avoid concurrent edits. The generator checks
+the destinations first, then updates one file at a time. A direct
+`--lens` lookup uses the registry even when a generated file needs repair.
+
 ## What counts as a distinct lens
 
 A lens is distinct only when it differs materially on **all** of:
@@ -164,6 +203,29 @@ keyword match can mis-rank but never seat a retired ID or a wrong-role card. Sta
 use one subject-seeded wildcard and max uses two; the run ledger is never a selector input.
 Runtime loads full card text only for selected ids: panel prompt tokens scale with panel
 size, not registry size.
+
+Use `include_ids` and `exclude_ids` only for required or excluded evaluators.
+Each takes an array of distinct, eligible IDs. For example,
+`"include_ids": ["business-continuity-auditor"]` reserves that seat.
+The lists cannot overlap, replace the judge, remove a gate or choose
+generators. Leave one unreserved seat at standard or deep and two at max.
+A wildcard can also supply a missing stance or specialty.
+
+If the usual selection misses a constraint on a requested panel, the
+selector keeps required evaluators, tries wildcard combinations in subject
+rank order and fills remaining seats in fit order. It stops at the first
+valid panel. Incompatible requests fail before writing a selection.
+Check the exit status. A file left by an earlier attempt can still exist.
+Replay checks the stored request only. Compare it with the current terms,
+preserve the old record and use a fresh output path when terms change.
+
+Use one JSON array of risk labels. Reserved gate labels match regardless
+of case and surrounding spaces. A label by itself cannot establish the
+real risk. Use literal JSON booleans for `defensible_priors` and
+`operator_values_in_dossier` when present. A text value such as
+`"false"` previously activated the Bayesian branch. Correct the input
+and repeat selection for the current subject if a prior record has this
+problem. Preserve the earlier record.
 
 The shipped synthetic example preserves its original registry digest. After a
 registry revision, verification explicitly reports `REGISTRY-DRIFT`; this does

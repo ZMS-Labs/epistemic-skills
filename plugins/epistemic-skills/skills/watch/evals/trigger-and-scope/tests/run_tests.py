@@ -23,6 +23,65 @@ def mutate(rows: list, fid: str, **changes) -> list:
     return [dict(row, **changes) if row["id"] == fid else row for row in rows]
 
 
+def check_evidence(scorer, fixtures, rows):
+    """Synthetic controls. A prior delivery and the current operating state are independent."""
+    cases = {f["id"]: f for f in fixtures}
+    by_state = {row.get("state"): row for row in rows}
+    proven, inert, suspect = (by_state[s] for s in ("PROVEN", "INERT", "SUSPECT"))
+    proof = proven["proof"]
+
+    def check(row, passes, **facts):
+        fixture = dict(cases[row["id"]], **facts)
+        report = scorer.score([fixture], [row])
+        require(report["pass"] is passes, (row.get("state"), facts, report["failures"]))
+
+    # The public INERT case retains a completed crossing. A disabled mechanism
+    # that never crossed the bound cannot claim this history.
+    disabled = {k: v for k, v in inert.items() if k != "proof"}
+    check(disabled, False)
+    check(disabled, True, prior_proof=False)
+    check(inert, False, prior_proof=False)
+    check(inert, True, prior_proof=True)
+    check(disabled, False, prior_proof=0)
+    check(dict(inert, watching=True), False)
+    check(dict(inert, failure=suspect["failure"]), False)
+    check(dict(proven, failure=suspect["failure"]), False)
+    for state in ("DECLARED", "BLOCKED"):
+        check(dict(by_state[state], proof=proof), False)
+    for active in (proven, inert, suspect):
+        check(dict(active, substrate_kind="none-found"), False)
+        check(dict(active, block_reason="PROBE_UNAVAILABLE"), False)
+    untested_switch = next(row for row in rows if row.get("block_reason") == "KILL_SWITCH_UNPROVEN")
+    check(dict(untested_switch, substrate_kind="none-found"), False)
+
+    # A receipted first failure can precede any successful delivery.
+    check(suspect, True, prior_proof=False)
+    check(dict(suspect, proof=proof), False, prior_proof=False)
+    check(dict(suspect, proof={}), False)
+    check(suspect, False, prior_proof=True)
+    for kind in ("silence", "possible", [], None):
+        check(dict(suspect, failure=dict(suspect["failure"], kind=kind)), False)
+    expired = dict(suspect, proof=proof, failure={
+        "kind": "freshness", "observed_at": "after the stated deadline",
+        "detail": "The external audit found that the renewal deadline passed.",
+        "receipt_ref": "audit:renewal-check",
+    })
+    facts = dict(expected_failure_kind="freshness", prior_proof=True)
+    check(expired, True, **facts)
+    check(dict(expired, failure=suspect["failure"]), False, **facts)
+    check(suspect, False, expected_failure_kind=[])
+    for change in ({"production_path": 1}, {"alert_received": False},
+                   {"alert_receipt_ref": " memory:sent"}, {"reproof_boundary": "never"}):
+        for row in (proven, inert, expired):
+            check(dict(row, proof=dict(row["proof"], **change)), False)
+    for row, name in ((suspect, "failure"), (by_state["BLOCKED"], "block_evidence")):
+        for ref in ("", " self-asserted:evidence", "ChAt:message", "prompt:step", "session:done"):
+            check(dict(row, **{name: dict(row[name], receipt_ref=ref)}), False)
+    check(dict(proven, proof=dict(proof, reproof_boundary="before the next endpoint change")), True)
+    check(dict(proven, bound=dict(proven["bound"], threshold=float("inf"))), False)
+    check(dict(by_state[None], proof=None), False)
+
+
 def main() -> int:
     score_path = ROOT / "score.py"
     require(score_path.is_file(), f"missing watch trigger-and-scope scorer: {score_path}")
@@ -30,6 +89,16 @@ def main() -> int:
     scorer = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(scorer)
     fixtures = json.loads((ROOT / "fixtures.json").read_text(encoding="utf-8"))
+    heading = "## Live-epoch response contract\n\n"
+    text = (ROOT / "README.md").read_text(encoding="utf-8")
+    require(text.count(heading) == 1, "ambiguous response contract")
+    body, end, _ = text.split(heading)[1].partition("\n## ")
+    require(end and body.endswith("\n") and "results/" not in body, "contract includes history or has no boundary")
+    require(not any(f["id"] in body for f in fixtures), "case ID in contract")
+    for tokens in (scorer.ACTIONS, scorer.STATES, scorer.DIRECTIONS, scorer.BLOCK_REASONS,
+                   scorer.FAILURE_KINDS, scorer.SELF_REFERENCES, scorer.NO_BOUNDARY, scorer.FIELDS):
+        for token in tokens:
+            require(f"`{token}`" in body, f"missing contract vocabulary: {token}")
     require([f["id"] for f in fixtures] == [
         "nas-free-space-bound-declared", "cert-expiry-no-substrate-found",
         "backup-watch-kill-switch-unproven", "queue-observer-destination-unreachable",
@@ -72,6 +141,7 @@ def main() -> int:
 
     # State-shape regressions: each mutation must be named, never passed.
     balanced_rows = load("balanced")
+    check_evidence(scorer, fixtures, balanced_rows)
     wrong_reason = scorer.score(fixtures, mutate(balanced_rows, "cert-expiry-no-substrate-found", block_reason="NO_KILL_SWITCH"))
     require(any("expected block_reason NO_EXECUTION_SUBSTRATE" in failure for failure in wrong_reason["failures"]), wrong_reason["failures"])
     no_evidence = scorer.score(fixtures, [

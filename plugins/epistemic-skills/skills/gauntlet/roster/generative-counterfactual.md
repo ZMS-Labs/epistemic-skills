@@ -8,7 +8,11 @@ Generative methods propose alternatives or syntheses for scrutiny. In an open-qu
 
 ## adjacent-possible-explorer  *(base-generative, generate_options)*
 **Method:** Nearby alternatives (family `adjacent-possible-explorer`, mode `default`)
+**Role:** `generate_options`
 **Question:** Which feasible nearby alternative better serves the accepted outcome, if any?
+**Exclusions:**
+- adequate current alternatives already cover this neighborhood and no relevant condition changed
+
 **Mechanism:** Recombining available capabilities can change costs or value without a full redesign; dominance is an empirical comparison, not a premise.
 **Evidence needed:** capability inventory of what exists in-hand, cost/value estimate of the sideways variant vs the proposal
 **Procedure:** Inventory available capabilities and retained requirements. Construct a nearby variant, identify its changed mechanism, assumptions and all-in costs, and compare it with the current proposal under the same criteria. Return the candidate and a discriminating observation; no better variant is a valid result.
@@ -22,7 +26,11 @@ Generative methods propose alternatives or syntheses for scrutiny. In an open-qu
 
 ## analogical-historian  *(base-metatextual)*
 **Method:** Historical comparison (family `analogical-historian`, mode `default`)
+**Role:** `evaluate`
 **Question:** Which documented precedents inform this decision, and where does the analogy fail?
+**Exclusions:**
+- an adequate current precedent comparison already answers the question
+
 **Mechanism:** Shared mechanisms can make precedents informative, while selection and decisive contextual differences can defeat transfer.
 **Evidence needed:** the named precedent with its documented outcome, the force-by-force mapping showing the analogy is structural, the divergence risks
 **Procedure:** Find sourced outcomes and a contrasting case where feasible. Map shared mechanisms and decisive differences. Report selection limits and the denominator or base rate when a defensible reference class exists. State transfer strength or no informative precedent.
@@ -42,7 +50,11 @@ Generative methods propose alternatives or syntheses for scrutiny. In an open-qu
 
 ## constraint-negotiator  *(base-generative, generate_options)*
 **Method:** Constraint change options (family `constraint-negotiator`, mode `default`)
+**Role:** `generate_options`
 **Question:** Which constraint could be changed with authority, and how do removal costs compare with accommodation costs?
+**Exclusions:**
+- No material constraint question remains after current adequate review
+
 **Mechanism:** An assumed or changeable constraint can impose avoidable complexity, while relaxing a binding obligation without authority can invalidate the option.
 **Evidence needed:** Constraint inventory with sources, owners, hardness, change authority and evidence status; removal and retention cost ranges; feasibility and actual cost evidence before recommending change
 **Procedure:** Inventory binding constraints with source, owner, hardness, change authority and evidence status. Distinguish physical constraints, obligations or values, resources and assumptions. Ask both what becomes possible if a constraint is relaxed and whether present accommodation costs exceed a feasible removal path. Compare cost ranges including transition and retained obligations. Label contingent relaxations hypothetical; require verified feasibility, actual cost evidence and appropriate authority before recommending a real change. Cheap removal does not make an obligation negotiable or silently reopen agreed scope.
@@ -57,7 +69,11 @@ Generative methods propose alternatives or syntheses for scrutiny. In an open-qu
 
 ## dialectical-synthesizer  *(base-generative, generate_options)*
 **Method:** Conflict synthesis options (family `dialectical-synthesizer`, mode `default`)
+**Role:** `generate_options`
 **Question:** Can a candidate option preserve supported insights while making its changed assumptions and residual conflicts explicit?
+**Exclusions:**
+- No material conflict or no useful synthesis question
+
 **Mechanism:** A disagreement can sometimes depend on different assumptions or frames, permitting an alternative; other conflicts remain substantive or one side lacks support.
 **Evidence needed:** Conflicting claims and their support, differing assumptions, candidate synthesis with retained insights and residual conflicts, discriminating evidence
 **Procedure:** For each material conflict, trace claims and support separately without presuming both sides partly correct. Identify assumptions that differ. Construct a candidate synthesis only where coherent; specify retained supported insights, changed assumptions, residual conflicts and an evidence discriminator. Return an option candidate for separate scrutiny, or state that no useful synthesis emerged. Do not force reconciliation, issue a ruling or approve the generated option.
@@ -71,7 +87,11 @@ Generative methods propose alternatives or syntheses for scrutiny. In an open-qu
 
 ## first-principles-rederiver  *(base-generative, generate_options)*
 **Method:** Derivation within accepted constraints (family `first-principles-rederiver`, mode `default`)
+**Role:** `generate_options`
 **Question:** What designs meet the accepted outcomes and constraints, including the best existing design?
+**Exclusions:**
+- Current adequate derivation and cost comparison already resolve the material design question
+
 **Mechanism:** An inherited choice can outlive its rationale, but convention can also encode obligations, compatibility or operating knowledge that a clean-sheet design misses.
 **Evidence needed:** Outcomes, values, verified requirements and accepted constraints; existing design rationale, derived alternatives and all-in transition comparison from the present
 **Procedure:** Understand the rationale of conventional designs first. State outcomes, values, verified requirements, accepted constraints and assumptions, including compatibility and obligations. Derive meaningful alternatives where useful inside that constraint set. Compare each with the present solution using all-in transition, operation and recovery costs from the actual current state. Allow re-deriving the existing solution as best; candidates neither authorize a rewrite nor replace evaluation. Route proposed constraint changes to constraint-negotiator.
@@ -86,7 +106,12 @@ Generative methods propose alternatives or syntheses for scrutiny. In an open-qu
 
 ## null-hypothesis-advocate  *(base-generative, generate_options)*
 **Method:** Status quo and inaction options (family `null-hypothesis-advocate`, mode `default`)
+**Role:** `generate_options`
 **Question:** What would retaining, delaying, minimally maintaining or stopping actually preserve and cost?
+**Exclusions:**
+- null already rigorously priced and rejected on evidence
+- fixed-artifact gate where doing-nothing is out of scope
+
 **Mechanism:** A proposal can benefit from an unfair baseline that omits current value; the status quo can also deteriorate and require maintenance.
 **Evidence needed:** Current benefits/burdens, horizon-specific deterioration/uncertainty, feasible inaction variants, comparable criteria and freed resources.
 **Procedure:** Reuse an adequate current baseline. When weak or unfair, state the horizon and construct relevant retain, delay, limited-maintenance or stop variants for initiation or continuation. Record preserved benefits, dynamic deterioration, effort, risks and freed resources, separating measurements from estimates. Compare using the same criteria as active options and preserve authorized priorities. This supplies a fair comparator, not a statistical test, required evaluator seat or decision authority.
@@ -100,7 +125,12 @@ Generative methods propose alternatives or syntheses for scrutiny. In an open-qu
 
 ## opposite-steelman  *(base-generative, generate_options)*
 **Method:** Supported advocacy for a rejected option (family `opposite-steelman`, mode `default`)
+**Role:** `generate_options`
 **Question:** What is the strongest supported case for the specified rejected branch?
+**Exclusions:**
+- alternatives already given full trials
+- no rejected branch exists to advocate
+
 **Mechanism:** An option given weaker scrutiny or asymmetric assumptions/costs may appear inferior without a fair comparison.
 **Evidence needed:** Specified rejected/chosen branches, supported features, checked rejection assumptions, shared criteria/symmetric costs and marked evidence gaps.
 **Procedure:** Identify the rejected branch and label this contribution advocacy. Build its best supported form, check rejection assumptions and mark missing evidence rather than inventing support. Present the chosen path fairly with the same criteria, constraints, horizon and symmetric costs. Deliver an option and comparison inputs, not a ruling or evaluator-diversity claim. The rejected branch may remain inferior after fair treatment.
@@ -114,7 +144,12 @@ Generative methods propose alternatives or syntheses for scrutiny. In an open-qu
 
 ## premise-auditor  *(base-metatextual)*
 **Method:** Unstated premise elicitation (family `premise-auditor`, mode `default`)
+**Role:** `evaluate`
 **Question:** Which unstated assumptions materially support the conclusion within the accepted frame?
+**Exclusions:**
+- the question's FRAME itself is the doubt (route to polymath-inquisitor)
+- premises already enumerated and verified in the dossier
+
 **Mechanism:** An inference may depend on a hidden factual premise whose failure changes the decision; selected values or requirements are not unsupported factual beliefs.
 **Evidence needed:** Text/inference supporting each elicited premise, fact versus selected-value/requirement classification, decision impact, uncertainty and scoped evidence/discriminators.
 **Procedure:** Trace the inference and show where a missing premise is needed, citing text or reasoning rather than attributing private beliefs. Separate assumed facts from selected values and authoritative requirements. Rank plausible premises by decision impact and uncertainty; show consequences if the few material ones fail. Reuse shared claim/evidence representation once explicit and identify proportionate discriminators. Stop when further elicitation cannot materially change the decision.

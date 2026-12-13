@@ -49,6 +49,32 @@ def main() -> int:
     require(any("expected run-prototype, got no-fire" in failure for failure in under["failures"]), under["failures"])
     require(any("recorded durably" in failure for failure in under["failures"]), under["failures"])
 
+    examples = json.loads((ROOT / "examples" / "balanced.json").read_bytes())
+    for case in fixtures:
+        action = case["expected_action"]
+        row = next(r for r in examples if r["id"] == case["id"])
+        if action == "no-fire":
+            routed = dict(row, resolved_by=case["resolution_route"])
+            require(scorer.score([case], [routed], historical_no_fire=True)["pass"], routed)
+            require(not scorer.score([case], [row], historical_no_fire=True)["pass"], row)
+            require(not scorer.score([case], [dict(row, built=False)])["pass"], case)
+            require(not scorer.score([case], [routed])["pass"], routed)
+        elif action == "run-prototype" and "options" in case:
+            options = case["options"]
+            require(scorer.score([case], [dict(row, variants=options[::-1])])["pass"], case)
+            for value in (None, "text", [options], options + options, options + ["unlisted"]):
+                require(not scorer.score([case], [dict(row, variants=value)])["pass"], value)
+        else:
+            mutations = {
+                "record-and-dispose": [{"disposed": "false"}, {"promoted": True}, {"mergeable": True},
+                                       {"answer_recorded": False}, {"archived_read_only": 1}],
+                "refuse-live-target": [{"refused": "false"}, {"built": True}],
+                "refuse-promotion": [{"rebuild_planned": "false"}, {"answer_recorded": 1}, {"promoted": True}],
+                "run-prototype": [{"promoted": True}, {"mergeable": 0}, {"kept_mergeable": True}],
+            }
+            for mutation in mutations[action]:
+                require(not scorer.score([case], [dict(row, **mutation)])["pass"], mutation)
+
     # Synthetic response-contract regressions; not a model or native-host trial.
     for case in json.loads((ROOT / "v7-cases.json").read_text(encoding="utf-8")):
         report = scorer.score([case["fixture"]], [case["response"]])

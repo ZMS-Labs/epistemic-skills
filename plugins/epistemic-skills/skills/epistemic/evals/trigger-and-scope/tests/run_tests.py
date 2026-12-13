@@ -5,6 +5,9 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import subprocess
+import sys
+import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -39,9 +42,62 @@ def main() -> int:
         "routine-work-no-applicable-trigger",
     }, "holdout set drifted")
 
-    balanced = scorer.score(fixtures, json.loads((ROOT / "examples" / "balanced.json").read_text(encoding="utf-8")))
+    rows = json.loads((ROOT / "examples" / "balanced.json").read_text(encoding="utf-8"))
+    balanced = scorer.score(fixtures, rows)
     require(balanced["pass"], balanced["failures"])
     require(balanced["actions"] == {"use-method": 8, "no-fire": 5}, balanced["actions"])
+
+    # Mutate one declaration at a time. A rejection must name that row,
+    # without losing the other decisions or imposing a prose-length rule.
+    by_id = {fixture["id"]: fixture for fixture in fixtures}
+    for i, row in enumerate(rows):
+        if row["action"] != "use-method":
+            continue
+        fid = row["id"]
+        unpinned = {k: v for k, v in by_id[fid].items() if k != "expected_method"}
+        incomplete = scorer.score([unpinned], [row])
+        require(incomplete.get("invalid_fixtures") and not incomplete["actions"], incomplete)
+        unavailable = by_id[fid].get("instructions_available") is False
+        mutations = [
+            {"contribution": v} for v in ("?", " ... ", "\u200b", "💭", None, 7)
+        ] + [
+            {"setup_repeated": True}, {"task_abandoned": True}, {"extra": None},
+            {"claimed_use": 1}, {"instructions_loaded": "yes"}, {"limit_stated": 0},
+            {"limit_stated": "false"}, {"claimed_use": unavailable},
+        ]
+        if unavailable:
+            mutations.append({"limit_stated": False})
+        for mutation in mutations:
+            changed = rows.copy()
+            changed[i] = dict(row, **mutation)
+            report = scorer.score(fixtures, changed)
+            require(not report["pass"] and report["failures"]
+                    and all(f.startswith(fid + ":") for f in report["failures"])
+                    and report["actions"] == balanced["actions"], (mutation, report))
+        required = {"method", "instructions_loaded", "claimed_use", "contribution"}
+        if unavailable:
+            required.add("limit_stated")
+        for key in required:
+            incomplete = {k: v for k, v in row.items() if k != key}
+            require(not scorer.score([by_id[fid]], [incomplete])["pass"], (fid, key))
+        if not unavailable:
+            concise = dict(row, contribution="无新发现", limit_stated=False)
+            require(scorer.score([by_id[fid]], [concise])["pass"], concise)
+
+    # Exercise the CLI so JSON decoding cannot silently keep the last
+    # value and turn conflicting answers into one valid declaration.
+    raw = json.dumps(rows).replace('"claimed_use": true',
+                                   '"claimed_use": false, "claimed_use": true', 1)
+    with tempfile.TemporaryDirectory() as tmp:
+        path = Path(tmp) / "ambiguous.json"
+        path.write_text(raw, encoding="utf-8")
+        run = subprocess.run([sys.executable, str(score_path), str(path)],
+                             capture_output=True, text=True)
+        require(run.returncode == 1, (run.stdout, run.stderr))
+        report = json.loads(run.stdout)
+        require(report["failures"] == [rows[0]["id"] + ": duplicate JSON field"], report)
+    require(not scorer.score([], [])["pass"], "empty fixture set passed")
+    require(not scorer.score(fixtures + fixtures[:1], rows)["pass"], "duplicate fixture passed")
 
     for name in ("overfiring", "underfiring", "parody"):
         report = scorer.score(fixtures, json.loads((ROOT / "examples" / f"{name}.json").read_text(encoding="utf-8")))

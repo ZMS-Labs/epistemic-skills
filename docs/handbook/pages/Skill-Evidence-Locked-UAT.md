@@ -1,4 +1,4 @@
-> **Applies to:** epistemic-skills v7.3.0.
+> **Applies to:** epistemic-skills v8.0.0.
 
 # Evidence Locked UAT
 
@@ -16,8 +16,10 @@ Evidence-Locked UAT ties material user-facing criteria to expected and disconfir
 
 **What a useful result looks like:** A scoped acceptance result with observed evidence, omitted coverage, and limitations. Direct checks are labeled direct. Only actually isolated actor/verifier contexts with the actor verdict withheld can claim blinding.
 
-**Boundary:** A deterministic judge does not make its observational inputs infallible. The shipped evaluation remains uncalibrated; source checks and screenshots alone cannot establish every interaction criterion.
+The deployed settings panel can display correctly while its Save button remains unreachable by keyboard. A screenshot may show the layout. To check keyboard access, move focus through the controls and observe the result of activation. Reuse observations that match the target and criterion. The judge depends on the quality of those observations, and its reliability remains uncalibrated.
+
+For two exports named `orders.csv`, identify the file from each action before testing it. A digest can tie the comparison to the second download. Check the actual order IDs and amounts against known inputs. An earlier correct file, a confirmation and a matching total can all hide a wrong customer.
 
 [Did It Land](Skill-Did-It-Land.md) checks the consumer effect; [Write Goal](Skill-Write-Goal.md) defines the intended completion proof.
 
-[Read the canonical v7.3.0 method](https://github.com/ZMS-Labs/epistemic-skills/blob/v7.3.0/plugins/epistemic-skills/skills/evidence-locked-uat/SKILL.md) · [All methods](Skill-Catalog.md)
+[Read the canonical method](../../../plugins/epistemic-skills/skills/evidence-locked-uat/SKILL.md) · [All methods](Skill-Catalog.md)

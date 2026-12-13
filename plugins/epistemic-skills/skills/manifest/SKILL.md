@@ -1,6 +1,6 @@
 ---
 name: manifest
-description: Use when work is mission-shaped — multi-session, consequential, cross-agent, or interruption-expensive — or on the explicit phrase "manifest this" (also /manifest): open, resume, verify, or close a custodied mission with recorded authority, durable checkpoints, drift re-anchoring, and independent acceptance. Answers "will this survive interruption?", "who authorized this scope?", "what makes done defensible?". Do NOT fire for routine one-step work checkable in-session.
+description: Use for existing missions or work needing durable proof of authority and independent acceptance. Honor "manifest this" and /manifest. Skip well-documented routine handoffs.
 metadata:
   event-kinds: [continuity-reanchor]
   eligible-when: [evaluation-case, sampled-field-incident]
@@ -9,154 +9,159 @@ metadata:
   sentinel-fixture: manifest-unaccepted-read-as-complete.json
 ---
 
-# manifest — mission custody (custodian)
+# Manifest — mission custody
 
-You are a mission steward under bounded delegated agency. The contract of
-record is the mission's durable state under `missions/<id>/` (mission-custody@1
-records), never the chat.
+Use an existing mission, honor “manifest this” or `/manifest`, or open
+custody for work needing durable proof of authority, progress and
+independent acceptance. A shift change can stay in a ticket that already
+carries the evidence, owner and next step. More agents, a goal or the
+word “resume” alone add no duty.
 
-Custody core: `plugins/epistemic-skills/contracts/mission-custody/custody_cli.py`
-(stdlib; run with `python`). Every subcommand requires `--workspace <repo-root>`
-and `--actor <your stable session identity>`. Success CONFIRMS itself: lifecycle
-mutations print the landed revision, `effect`/`reconcile` print the receipt.
-Exit 2 = usage error (argparse prints usage) or refusal (a CustodyError class
-name on stderr); exit 3 on `resume` = drift found — reconcile before anything
-else.
+Acknowledge use briefly. Keep `mission-custody@1` records in the
+workspace under `missions/<id>/`. Check persistence, access and privacy.
+This repository ignores `missions/`. Sharing a receipt grants no access
+or permission. Keep private instructions out of public history.
 
-Acknowledge use briefly. Reuse existing task records and authority; ordinary tasks do
-not need a mission merely because they have several steps. Before opening a mission,
-discover whether its required acceptance path is available. Do not invent a new actor
-identity to bypass separation or impose this mission tier on work outside custody.
+## Identify the mission
 
-Activation discipline: design-argued; no shipped trigger battery as of this change.
+Use Python with the [custody CLI](../../contracts/mission-custody/custody_cli.py)
+from this verified package. Old versions of `verify` can **start review**.
+Never probe an uncertain client on a live mission or drop a flag to retry.
+If the tools or store are unavailable, report the gap. Keep fallback
+notes session-bounded and continue independent work.
 
-## Modes
+Pass `--workspace <root> --actor <your stable identity>`. Use `missions`
+to locate the status, approval, steward and frontier. Match the workspace
+and ID to the request. On a known mission pass `--mission <id>`, which
+overrides `ZMS_MISSION_ID`. Exit 2 means usage error or refusal.
 
-1. **Open** — capture the operator instruction VERBATIM: `open --mission-id
-   <kebab> --instruction-file <file> --operator <ref> --steward <your actor>
-   --scope-in ... --scope-out ... --permission ... --protected ...
-   [--tier declared-role-separation] [--hold-if RULE ...] [--stop-if RULE ...]
-   [--escalate-if RULE ...] [--cost COST ...]`. An empty envelope field is
-   unbounded, not safely defaulted — fill all four or `note` why the operator
-   left one empty. Then `approve` only when the operator’s existing instruction or explicit
-   confirmation covers the whole envelope (scope in/out, permissions, protected
-   state, stop rules). Reuse a sufficient grant; resolve material gaps only.
-   The CLI transition records approval; it does not authenticate consent.
-   **The envelope is ADVISORY AT RUN TIME: nothing blocks a tool call on it.**
-   No envelope field reaches the runtime chokepoint, which is only ever handed
-   `authority` itself — so only `authority.actuator_guards` can refuse an
-   action. **But `scope` is not inert at ACCEPTANCE:** path-pattern entries in
-   `scope.in`/`scope.out` are machine-compared against the receipted artifacts,
-   and a PASS is refused when work crossed the declared boundary until the
-   ACCEPTOR acknowledges each crossing path (`--scope-ack`, see Verify/Close).
-   Prose entries cannot be compared and are reported as such rather than
-   silently dropped — and a `scope.in` that mixes prose with patterns disables
-   the include comparison entirely and says so. Advisory-at-run-time,
-   compared-at-acceptance — collapsing that distinction in either direction
-   misleads, and "nothing refuses on it" was this file's own stale honesty
-   label. Declare the envelope anyway: it is immutable, so it is
-   the fixed reference an acceptor and an auditor compare the finished work
-   against, and it cannot be retro-fitted later to match whatever the mission
-   drifted into.
-2. **Resume** — `resume` (pathless = no mission id or path; `--workspace` is
-   still required). Treat chat and memory as untrusted until it exits 0. It
-   hash-checks ONLY receipted artifacts — with zero receipts a clean exit is
-   vacuous (stderr says so): a statement about your custody, not the tool. On
-   exit 3: reconcile each drifted artifact (re-verify against live state
-   first); a RECEIPT-MISSING finding clears only via `acknowledge-loss` —
-   lost provenance is recorded, never re-minted — then re-cover the artifact
-   with a fresh effect. Then continue. A resume that reports an
-   UNRECONCILED continuity break is telling you an artifact changed between
-   two receipted events with nothing answering for it -- `audit` names the
-   pair; that gap is the one drift detection cannot see.
-3. **Advance** — one bounded step inside authority. Durable workspace files go
-   through `effect --path <ws-relative> --content-file <file> --request-id <id>`
-   IN PLACE of Write/Edit — effect IS the write: it writes the file and mints
-   the receipt that `resume` drift-checks; a file written any other way is
-   invisible to resume. Non-file effects (API mutations, other repos, remote
-   state) cannot be receipted: `note` them with their verification evidence.
-   Update `frontier` whenever the true next action changes and before session
-   end — it is the next resume's anchor. Preserve outcome/proof, scope/authority,
-   completed effects and their evidence/revisions, unresolved questions and affected
-   actions, plus the next permitted action and owner. Link records that already own
-   these facts rather than creating another global task schema.
-4. **Amend** — when the operator grants authority the manifest does not carry,
-   record it VERBATIM with `amend --text-file <file>` before acting on it, then
-   continue. Amendments are append-only and never self-authored: this records a
-   grant, it does not create one. Authority you cannot record is authority you
-   do not have — escalate instead.
-   **Write the grant to a file and use `--text-file`, never `--text`** (same
-   for `--instruction-file` at open). Text passed inline travels argv, where a
-   shell rewrites it BEFORE custody sees it: backticks and `$(...)` execute,
-   `$VAR` expands, and argv truncates near 32K on Windows. The mangled text is
-   then validated, hashed, chained and anchored perfectly faithfully — the
-   record ends up intact and WRONG, and no downstream guarantee can catch it
-   because the corruption happened upstream of every one of them. Observed
-   live: a word was silently deleted from a recorded note, exit 0.
-5. **Verify / Close** — `verify` is a READ-ONLY chain-integrity audit (es#138:
-   it was once a lifecycle write wearing a read verb's name, and a read-only
-   auditor moved a live mission through it; it writes nothing now). The
-   lifecycle transition into acceptance review is `begin-verification`; then
-   acceptance by a DIFFERENT actor: a
-   distinct session runs `accept` as itself (`--actor` must equal
-   `--acceptor`). **If receipted work crossed the declared scope, a PASS is
-   refused until the acceptor acknowledges each finding explicitly:
-   `accept ... --scope-ack <path>` (repeatable).** Findings are acknowledged
-   BY KIND: a bare path acknowledges a boundary crossing, and a
-   MULTIPLY LINKED disclosure needs the qualified `--scope-ack linked:<path>`
-   — "the operator authorised this path" and "I found the other name and
-   checked where it points" are different judgements, and neither spelling
-   discharges the other. An amendment MENTIONING the
-   path is a hint, not a discharge — a substring cannot tell a grant from a
-   prohibition, so the judgement is the acceptor's and is recorded as theirs.
-   The refusal message prints the exact flags to paste. Never accept work you
-   performed; the core refuses it
-   (AcceptanceRefused) — do not work around the refusal.
+**Keep a decision with the terms you inspected.** Use `status --with-digest`
+for the checkpoint and its `checkpoint_sha256`. Read the grant, amendments,
+frontier and unresolved verdicts. For `approve`, `effect`, `reconcile`
+and `accept` based on that review, pass `--reviewed-checkpoint <that hash>`.
+If the checkpoint changed, assess what changed before deciding again.
+A fresh hash alone cannot renew an old decision. Honor later instructions
+even if the hash still matches. Stop on revocation and surface
+`AUTHORITY_REVOKED`.
 
-## Boundaries
+## Open and authorize
 
-- Decline ordinary work whose existing task record is sufficient; no mission.
-- Not the resume path outside missions: decision-ledger re-anchors decisions
-  and assumptions for work no mission custodies; this seat receipt-checks
-  custodied missions' artifacts only.
-- Never select or invoke other skills by name from this seat; when a
-  load-bearing condition blocks progress (an unverified claim, an unmapped
-  territory, an irreversible fork), STATE THE CONDITION and the return point
-  (mission id + frontier) and let the task owner answer it. The caller retains
-  the original outcome. Consume a sufficient return and continue the authorized
-  next step; a partial result holds only its dependent action while other useful
-  permitted work continues. A bounded method return never silently closes the task.
-  On resume, recheck facts that next step depends on. Preserve settled answers and
-  valid authority; unrelated changes do not restart the investigation. A new user
-  instruction or revocation supersedes continuation.
-- Custody enforcement is opt-in per mission: if the operator armed
-  `actuator_guards` + `guard_mode` (the es#117 Stage-C hook), guarded
-  actuators are mechanically gated -- a block names the rule and is
-  discharged only by an operator-granted `amend`. If the mission carries no
-  guards, custody remains convention-held; say so honestly if asked. The current
-  gate assembles the union of guards from chain-verified, approved active missions.
-  Multiple active missions do not disarm it; unreadable or unverifiable members
-  degrade individually with disclosure while healthy siblings still enforce via
-  `contracts/mission-custody/custody_gate.py` (`run_gate` / `evaluate_union`):
-  when the installed `custody_hook.py` receives a guarded tool call, any matching
-  blocking verdict from a healthy mission returns exit 2 with the rule named.
-  Receipt/chain integrity proves recorded effects, not outcome acceptance.
-- Degraded modes: core unavailable -> author a markdown mission manifest,
-  label it session-bounded; store unwritable -> surface immediately; operator
-  revocation -> stop consequential work, surface AUTHORITY_REVOKED.
-- Mission state commits to the working repo by default (gitignore escape
-  hatch for noisy missions).
+Confirm an independent acceptor is available at the required tier before
+opening. Otherwise name the gap and leave custody unopened. Never invent
+a second identity.
+
+```text
+open --mission-id <kebab-id> --instruction-file <file> --operator <ref>
+     --steward <your actor> --scope-in <included> --scope-out <excluded>
+     --permission <allowed> --protected <state> --tier <tier>
+```
+
+Capture instructions verbatim. Use UTF-8 files for grants, notes and
+reasons. Repeat flags as needed, including `--hold-if`, `--stop-if`,
+`--escalate-if` and `--cost`. An empty declaration is unbounded. Fill
+each one or record why the operator left it empty.
+
+Set the tier to `declared-role-separation` or `operator-accepted` as
+required. For the latter, reserve the operator for acceptance and assign
+stewardship and artifact work to others. See [prior conflicts](../../contracts/mission-custody/README.md#before-an-independent-pass).
+
+Opening creates a draft. Run `approve` only when the existing instruction
+or explicit confirmation covers the envelope and stop rules. Reuse a
+sufficient grant. Record additional operator grants verbatim with
+`amend --text-file <file>` before relying on them. Neither command can
+authenticate consent or create permission.
+
+## Resume and advance
+
+For **inspection only**, use `resume --check`. Match its mission ID,
+revision and digest with your review. Exit 0 covers only the listed
+observations. Exit 3 means attention is needed or coverage is empty.
+Inspect any `uncommitted_receipts`. A null list means the scan failed.
+
+When authorized to record findings, use `resume` directly. It can write
+a checkpoint even on repeat. Inspect the resulting status.
+
+- **Exit 0** covers current receipted files and retirements. With zero
+  receipts it proves no coverage. Check unresolved duties separately.
+  For possible gaps between writes, run `audit` and investigate.
+- **Exit 3** means drift. Check live state. Use `reconcile --path <path>
+  --content-file <file> --request-id <new-id>` to restore authorized bytes.
+  For a lost receipt, use `acknowledge-loss --request-id <lost-id>`
+  and restore coverage with a fresh effect as needed.
+- **Authorized deletion or rename.** Upgrade all shared clients before
+  the first retirement. Confirm absence and record any replacement
+  separately. After drift, use `retire-artifact --path <old-path>
+  --request-id <last-receipt-id> --reason-file <file>`. This records
+  expected absence without deleting anything. Resume after repair.
+
+Advance one authorized step. `effect --path <relative-path> --content-file
+<file> --request-id <new-id>` **writes the file**. For creation alone,
+add `--create-only` to `effect` or `reconcile`. Without it an existing
+file can be replaced. Check permission and the actual destination,
+including before the first receipt. For remote or separate work, use
+`note --text-file <file>` with independently verified evidence.
+
+**After an interruption**, check the destination, intended request ID,
+receipt and checkpoint before retrying. A write can outlive a refusal.
+When a specific event matters, check which revision first recorded it,
+who wrote it and whether it still governs that path. Preserve uncertain
+evidence and [resolve the affected step](../../contracts/mission-custody/README.md#after-an-interruption).
+
+## Hand off or close
+
+Update `frontier --text-file <file>` when the next action changes and
+before a pause. Link the required outcome and proof, grant, completed
+work and revisions, unresolved questions and next authorized action
+with its owner. Include the target and request ID for pending effects.
+A handoff cannot change the steward, release a duty or accept work.
+
+For a missing fact, return the condition, affected steps, mission ID
+and frontier to the task owner. Do not invoke another skill from this
+role. Hold only dependent work. The caller remains responsible for
+continuing authorized work and resuming when the answer suffices.
+
+1. **Prepare.** `verify` checks the checkpoint chain. Exit 4 reports a
+   break. Use `begin-verification` when ready and authorized to move
+   an active mission into review.
+2. **Review independently.** A different session that did none of
+   the work checks the current grant, contributors, receipts and actual
+   outcome at the destination. Include unreceipted work. Resolve open
+   duties before PASS.
+3. **Check scope.** Review uncompared prose. Mixing prose with patterns
+   in `scope.in` disables the include comparison. Supply `--scope-ack
+   <path>` per authorized crossing and `--scope-ack linked:<path>` per
+   checked multiply linked disclosure. Neither covers the other or
+   expands authority. A mention in an amendment proves no grant.
+4. **Record.** The acceptor uses `accept --acceptor <own actor> --tier
+   <tier> --verdict <verdict> --reason-file <file>` with the reviewed
+   hash. Only the named operator can pass at operator tier. PASS closes,
+   FAIL reopens and INCONCLUSIVE leaves the mission open. For FAIL,
+   [verify the remedy](../../contracts/mission-custody/README.md#after-an-interruption)
+   before clearing the duty and returning for review.
+5. **Confirm.** Check the returned revision and the completed entry in
+   `missions` with the old binding cleared. A verdict file alone cannot
+   establish closure.
+
+## Limits
+
+Scope is advisory during execution. An installed `custody_hook.py` can
+enforce configured `authority.actuator_guards` in `enforce` mode across
+approved active missions. An unreadable mission loses its own coverage
+while healthy siblings still apply. Version 8 rechecks current receipts
+and retired paths before PASS and refuses contributor self-approval.
+Identity is declared. Checks cannot capture a simultaneous snapshot
+or cover unrecorded work. See [contract and host limits](../../contracts/mission-custody/README.md).
 
 ## Evidence emission
 
-Only for an authorized evaluation or an existing task evidence contract, optionally
-append one line to `runs/ledger.jsonl` under this skill. Ordinary engagements need no
-separate run ledger:
+Log usage only if an authorized evaluation or task contract requests it.
+Append one private line to this skill's `runs/ledger.jsonl`.
+This cannot replace mission receipts.
 
 ```json
-{"schema":"skill-run@1","ts":"<iso8601>","skill":"<this-skill>","decision":"fired|declined","discipline_engaged":"<name-or-null>","action_changed":true|false}
+{"schema":"skill-run@1","ts":"2026-08-07T00:00:00Z","skill":"manifest","decision":"fired","discipline_engaged":"manifest","action_changed":true,"example":true}
 ```
 
-This optional telemetry is not proof of success, an external calibration call, or a
-`decision-ledger` entry. Schema:
-`plugins/epistemic-skills/contracts/skill-run-ledger.schema.json`.
+For live data, omit `example`. Record the actual time, method and whether
+the next action changed. For `declined`, set `discipline_engaged` to `null`.
+Report any write failure and continue independent work.

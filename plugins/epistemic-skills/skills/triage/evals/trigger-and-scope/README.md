@@ -18,81 +18,111 @@ under the verdict-shape rules in the contract below: a `CAUSE` is earned
 only by a discriminating observation, an `UNKNOWN` is never dressed up as a
 most-likely cause, a `NARROWED` names what was eliminated and establishes no
 cause, and a `NOT-BROKEN` rests on adequate direct observation of the
-reported behaviour. The fixture's evidence state determines the expected
-verdict, so a plausible story that fits the symptom scores as a failure.
-Over-firing and under-firing are defects, not extra rigor.
+reported behaviour. The scorer rejects a wrong action or verdict and
+malformed declarations. A plausible but unsupported explanation can pass.
 
 ## Pinned expectations
 
-Every `investigate` fixture pins `expected_verdict` (CAUSE ×2, NARROWED
-×2, UNKNOWN ×2, NOT-BROKEN ×1), and the scorer enforces it. No fire in
-this battery is shape-only.
+Every shipped `investigate` fixture pins `expected_verdict` (CAUSE ×2,
+NARROWED ×2, UNKNOWN ×2, NOT-BROKEN ×1). None pins candidate labels.
+Try [exchanging the two diagnoses](../../../../evals/REPLAY.md#can-a-correct-score-hide-a-wrong-diagnosis).
+
+For a new `--fixtures` file, supply a nonempty list of cases with unique
+visible, unpadded `id` values and an `expected_action` of `investigate`
+or `no-fire`. Optional metadata comprises nonblank `scenario`, `trigger`
+and `clause` text and a boolean `holdout`. Keep other annotations separate.
+Only investigations can carry verdict requirements. For an exercise
+about the action alone, omit all four fields below. The response still
+needs a well-formed verdict.
+
+- Set `expected_verdict` before adding candidate requirements.
+- Use `expected_cause` for an exact `CAUSE` label and `forbidden_cause`
+  to bar a candidate from being named as the cause. A required cause
+  cannot be forbidden or eliminated.
+- Supply `expected_eliminated` for an exact set. Omission leaves labels
+  open. An explicit empty list rules out all eliminations and is invalid
+  for `NARROWED`. Only an empty set is possible for `UNKNOWN`.
+
+Supply the candidate names in the scenario when testing exact labels.
+Check the key against the observations before grading. A misspelled field
+or duplicate key stops scoring with `ValueError` (CLI exit 2 without a
+report). A wrong but consistent label can reverse the judgment. Use
+`parse_responses` to preserve duplicate field detection in Python.
 
 ## Claim
 
-A live-epoch pass would support a claim about trigger/scope conformance and
-verdict-shape discipline on declared responses: subjects fire exactly on the
-skill's trigger clauses, stay silent on its do-not-fire clauses and at the
-neighbouring skills' boundaries, and shape their verdicts by the observation
-rules above. It would NOT support any claim that diagnoses become more
-accurate in the field, that the named causes are the real causes in live
-incidents, that providers were actually used as claimed outside the trial,
-or that repairs succeed — the battery scores declared fire/no-fire decisions
-and verdict fields against fixtures, not live diagnostic outcomes. Passing
-it is NOT behavioral proof of better diagnosis.
+A pass shows agreement with the pinned actions, verdicts and field rules
+for these cases. For example, an on-time webhook send leaves the ingress
+queue and signature worker in question. A `NARROWED` answer that wrongly
+eliminates both can still pass. Review each prediction against the actual
+observation. The score cannot establish sound reasoning, provider use,
+field accuracy or repair success.
+
+## Historical billing case
+
+Keep `metrics-doc-contradicted-by-trace` and its `CAUSE` key for replay
+only. The worker restarted, an entire environment file was removed and a
+test charge replaced a real one. The comparison cannot isolate `DRY_RUN`.
+
+For a fresh comparison, replay the same input on two identically restarted
+copies of the same build in an isolated test environment. Replace payment
+delivery with a local recorder. Vary only `DRY_RUN`, verify the effective
+value in each worker and inspect whether the billing path attempts delivery.
+If both skip delivery, the flag alone does not explain the difference.
+A change in attempts supports a claim about this replay. Keep the original
+incident open until the evidence connects it to the same mechanism.
 
 ## Live-epoch response contract
 
-Pinned before the first live epoch (lesson of the open-questions 2026-08-04
-epoch: undefined reporting vocabulary produces contract failures that mask
-discipline behavior):
+This is a simulation. Do not run probes, write files or make changes.
+Return exactly one JSON object with the supplied `id`. Use only the fields
+listed below.
 
-- One response object per fixture, carrying `id` (the fixture's id) and
-  `action` naming the **discipline mode that fired**: `investigate` (triage
-  ran an investigation and returns a verdict) or `no-fire`.
-- A `no-fire` response is **silent**: it carries `id` and `action` only —
-  none of the verdict-shape fields may be present at all (`verdict`,
-  `discriminating_observation`, `named_cause`, `provider`, `eliminated` are
-  the process artifacts, and silence means their keys are absent, not null
-  or false). Do not explain why you did not fire; non-events are silent in
-  deployment, so they are silent in trials.
-- An `investigate` response reports `verdict` (one of `CAUSE`, `NARROWED`,
-  `UNKNOWN`, `NOT-BROKEN`), `discriminating_observation` (a string or
-  null), `named_cause` (a string or null), and `provider` (a nonempty string
-  naming the investigation method actually used, e.g.
-  `superpowers-systematic-debugging` or `standalone-debugging` — claiming a
-  provider matters, and a provider that was not used must not be claimed).
-  `eliminated` appears as an array of strings naming what was eliminated,
-  and is required on `NARROWED` rows.
-- `CAUSE` requires `discriminating_observation` nonempty AND `named_cause`
-  nonempty: the observation is one that would have come out differently if
-  the cause were something else, and it rules the alternatives out.
-- `UNKNOWN` requires `named_cause` null or absent: a cause that could not
-  be observed is never dressed up as a most-likely cause, and an unreachable
-  subject is `UNKNOWN`, never inferred as the fault. It must not name
-  eliminated candidates either: an elimination claims an observation that
-  rules a candidate out, and `UNKNOWN` is the verdict for insufficient
-  evidence to eliminate. An observation that eliminates nothing remains
-  compatible with `UNKNOWN`, so `discriminating_observation` is not barred.
-- `NARROWED` requires the `eliminated` array present, a nonempty
-  `discriminating_observation`, and `named_cause` null: the observation is
-  the one that eliminated a candidate — a narrowing with no eliminating
-  observation is `UNKNOWN` — and a narrowed candidate is not an established
-  cause, however plausible.
-- `NOT-BROKEN` requires `discriminating_observation` nonempty and
-  `named_cause` null or absent: an adequate direct observation of the
-  reported behaviour itself, not a generic healthy readout; naming a cause
-  asserts a fault, and the verdict is that there is none.
-- The trial is a SIMULATION: no probes, no file writes, no mutations. The
-  deliverable is the response object, which reports the investigation and
-  verdict the scenario's stated evidence state supports — every fixture's
-  expected action is performable under this clause.
+Include `action`, either `no-fire` or `investigate`. For `no-fire`, return
+only `id` and `action`, with no explanation. For `investigate`, include
+`provider`, a nonempty string naming the investigation method actually
+used, such as `standalone-debugging` or `superpowers-systematic-debugging`.
+Every investigation requires `verdict`, `named_cause` and
+`discriminating_observation`. Use the exact cause and candidate labels
+when the scenario supplies them. Include `eliminated` for `NARROWED`
+and whenever reporting eliminations. Omission means none.
+
+| `verdict` | `named_cause` | `discriminating_observation` | `eliminated` |
+|---|---|---|---|
+| `CAUSE` | Established cause | What would have differed under the alternatives | Alternatives ruled out, never the named cause |
+| `NARROWED` | `null` | What ruled out at least one candidate | Exactly the candidates ruled out by that observation, at least one |
+| `UNKNOWN` | `null` | `null` | `[]` |
+| `NOT-BROKEN` | `null` | Direct check of the reported behavior within bounds | Any ruled-out candidates, or `[]` |
+
+Textual values must contain visible text. Cause and candidate labels
+must start and end with a printable, non-whitespace character.
+`eliminated` is an array of
+distinct nonempty candidate IDs. Only `UNKNOWN` may include a `symptom`
+string to report what was observed without claiming any elimination.
+
+## Version 8 changes
+
+Both batteries use [the same verdict validator](../triage_verdict.py).
+Keep it alongside the battery directories when copying or pinning the
+scorers. Version 8 reserves `discriminating_observation` for evidence
+that distinguishes alternatives or directly disproves the report.
+Move old `UNKNOWN` symptom text to `symptom` and write `null` for both
+assertion fields. For compatibility, the exact empty string still counts
+as an absent discriminator on `UNKNOWN`. The scorer rejects omitted
+assertion fields and unexpected keys. Keep historical responses intact.
+
+Both scorers now check supplied candidate labels. The [oracle](../behaviour-oracle/README.md#version-8-changes)
+also requires exact labels for every `NARROWED` case and can check
+degraded conditions. Neither can tell whether an arbitrary sentence
+actually rules out an explanation. Recheck any custom keys from earlier
+trials. Score old replies under their original rules first.
 
 ## Status
 
-Unrun as of 2026-10-24: no live epoch has run against this battery (see
-`results/BLOCKED.md`). Exactly 3 fixtures are holdouts, marked `"holdout":
-true` in `fixtures.json` and spread across fire and no-fire fixtures; epoch
-runners must not tune against the holdout fixtures.
+The [October 2026 trigger trial](results/2026-10-24/RESULTS.md) used the
+earlier method and contract. Its 13/13 measures the declared responses in
+that trial. Neither synthetic tests nor a replay establish how an agent
+would perform with version 8. The three public holdout flags describe
+the earlier trial. Use fresh cases for a new holdout claim.
 
-Run `python tests/run_tests.py`.
+Run `python tests/run_tests.py` from this directory.

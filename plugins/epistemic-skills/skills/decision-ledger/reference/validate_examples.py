@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Stdlib validator for ledger-entry@1 examples and durable JSONL stores.
 
-The implementation mirrors the repository's closed ``ledger-entry.schema.json``
-contract without introducing a runtime dependency on a general JSON Schema
-library.  It also checks the store-level invariants the schema cannot express:
+The implementation checks the closed ``ledger-entry.schema.json`` contract
+without a general JSON Schema dependency. The ledger also requires nonblank
+text, correctly shaped supersedes IDs and unambiguous JSON object keys.
+It checks the store-level invariants the schema cannot express:
 unique ids, durable-only committed entries, non-dangling supersedes links,
 acyclic supersession, and one head per connected supersession component.
 
@@ -13,6 +14,7 @@ freshness claim about a well-formed entry.
 from __future__ import annotations
 
 import argparse
+from graphlib import CycleError, TopologicalSorter
 import json
 import re
 from pathlib import Path
@@ -49,6 +51,22 @@ ID_RE = re.compile(r"^[a-z0-9][a-z0-9-]*-[0-9]{8}-[0-9]+$")
 DATE_RE = re.compile(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}$")
 
 
+def parse_json(text: str) -> Any:
+    """Decode each key before checking uniqueness, including in nested objects."""
+    def unique_fields(pairs):
+        obj = {}
+        for key, value in pairs:
+            if key in obj:
+                raise ValueError(f"duplicate key {key!r}")
+            obj[key] = value
+        return obj
+
+    def invalid_constant(token):
+        raise ValueError(f"invalid JSON constant {token}")
+
+    return json.loads(text, object_pairs_hook=unique_fields, parse_constant=invalid_constant)
+
+
 def nonempty(value: Any) -> bool:
     return isinstance(value, str) and bool(value.strip())
 
@@ -58,11 +76,13 @@ def nonempty_list(value: Any) -> bool:
 
 
 def validate(entry: Any) -> list[str]:
-    """Validate one entry against the closed ledger-entry@1 shape."""
+    """Check one entry, including the cycle visible without a target store."""
 
     errors: list[str] = []
     if not isinstance(entry, dict):
         return ["root must be an object"]
+    if any(not isinstance(key, str) for key in entry):
+        return ["entry property names must be strings"]
 
     missing = sorted(REQUIRED - entry.keys())
     unknown = sorted(entry.keys() - ALLOWED)
@@ -87,7 +107,7 @@ def validate(entry: Any) -> list[str]:
     if "session" in entry and not nonempty(entry.get("session")):
         errors.append("session must be a non-empty string")
 
-    if entry.get("type") not in {"decision", "assumption", "correction"}:
+    if entry.get("type") not in ("decision", "assumption", "correction"):
         errors.append("invalid type")
     for field in ("statement", "because", "revisit_when"):
         if not nonempty(entry.get(field)):
@@ -98,24 +118,28 @@ def validate(entry: Any) -> list[str]:
         isinstance(item, str) and ID_RE.fullmatch(item) is not None for item in supersedes
     ):
         errors.append("supersedes must be an array of ledger-entry ids")
+    elif identifier in supersedes:
+        errors.append("supersedes cycle: an entry cannot supersede itself")
 
-    if entry.get("durability") not in {"durable", "session-only"}:
+    if entry.get("durability") not in ("durable", "session-only"):
         errors.append("invalid durability")
 
     recurrence = entry.get("recurrence_risk")
     chain = entry.get("failure_chain")
-    if recurrence is not None and not isinstance(recurrence, bool):
+    if "recurrence_risk" in entry and not isinstance(recurrence, bool):
         errors.append("recurrence_risk must be boolean")
-    if recurrence is not None and entry.get("type") != "correction":
+    if "recurrence_risk" in entry and entry.get("type") != "correction":
         errors.append("recurrence_risk is correction-only")
-    if chain is not None and entry.get("type") != "correction":
+    if "failure_chain" in entry and entry.get("type") != "correction":
         errors.append("failure_chain is correction-only")
-    if recurrence is True and chain is None:
+    if recurrence is True and "failure_chain" not in entry:
         errors.append("recurrent correction requires failure_chain")
 
-    if chain is not None:
+    if "failure_chain" in entry:
         if not isinstance(chain, dict):
             errors.append("failure_chain must be an object")
+        elif any(not isinstance(key, str) for key in chain):
+            errors.append("failure_chain property names must be strings")
         else:
             missing_chain = sorted(CHAIN_REQUIRED - chain.keys())
             unknown_chain = sorted(chain.keys() - CHAIN_REQUIRED)
@@ -139,14 +163,24 @@ def validate(entry: Any) -> list[str]:
 
 
 def validate_store(entries: list[dict[str, Any]]) -> list[str]:
-    """Validate invariants spanning a committed append-only JSONL store."""
+    """Check both individual records and their durable-store invariants."""
+    if not isinstance(entries, list):
+        return ["store must be a list of entries"]
+    return _validate_rows(enumerate(entries, 1))[1]
 
+
+def _validate_rows(rows: Iterable[tuple[int, Any]]) -> tuple[list[dict[str, Any]], list[str]]:
+    """Keep original line coordinates even when earlier records are malformed."""
+    entries = []
     errors: list[str] = []
     by_id: dict[str, dict[str, Any]] = {}
-    for index, entry in enumerate(entries, 1):
-        identifier = entry.get("id")
-        if not isinstance(identifier, str):
+    for index, entry in rows:
+        problems = validate(entry)
+        if problems:
+            errors.extend(f"line {index}: {problem}" for problem in problems)
             continue
+        entries.append(entry)
+        identifier = entry["id"]
         if identifier in by_id:
             errors.append(f"line {index}: duplicate id {identifier}")
         else:
@@ -159,7 +193,7 @@ def validate_store(entries: list[dict[str, Any]]) -> list[str]:
     graph: dict[str, list[str]] = {}
     undirected: dict[str, set[str]] = {identifier: set() for identifier in by_id}
     for identifier, entry in by_id.items():
-        parents = [item for item in entry.get("supersedes", []) if isinstance(item, str)]
+        parents = entry["supersedes"]
         graph[identifier] = parents
         for parent in parents:
             if parent not in by_id:
@@ -168,25 +202,12 @@ def validate_store(entries: list[dict[str, Any]]) -> list[str]:
             undirected[identifier].add(parent)
             undirected[parent].add(identifier)
 
-    visiting: set[str] = set()
-    visited: set[str] = set()
-
-    def visit(identifier: str, trail: list[str]) -> None:
-        if identifier in visiting:
-            cycle = " -> ".join([*trail, identifier])
-            errors.append(f"supersedes cycle: {cycle}")
-            return
-        if identifier in visited:
-            return
-        visiting.add(identifier)
-        for parent in graph.get(identifier, []):
-            if parent in by_id:
-                visit(parent, [*trail, identifier])
-        visiting.remove(identifier)
-        visited.add(identifier)
-
-    for identifier in sorted(by_id):
-        visit(identifier, [])
+    # A valid history can exceed Python's recursion limit. graphlib checks
+    # cycles iteratively and reports them in predecessor-to-successor order.
+    try:
+        TopologicalSorter(graph).prepare()
+    except CycleError as error:
+        errors.append("supersedes cycle: " + " -> ".join(reversed(error.args[1])))
 
     superseded = {
         parent
@@ -212,40 +233,101 @@ def validate_store(entries: list[dict[str, Any]]) -> list[str]:
             errors.append(
                 f"supersedes component {sorted(component)} must have exactly one head; got {heads}"
             )
-    return errors
+    return entries, errors
 
 
-def read_jsonl(path: Path) -> tuple[list[dict[str, Any]], list[str]]:
-    entries: list[dict[str, Any]] = []
+def _read_lines(lines: Iterable[bytes]) -> tuple[list[dict[str, Any]], list[str]]:
+    rows = []
     errors: list[str] = []
-    for line_number, raw_line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+    for line_number, raw_line in enumerate(lines, 1):
         if not raw_line.strip():
             continue
         try:
-            value = json.loads(raw_line)
-        except json.JSONDecodeError as error:
-            errors.append(f"line {line_number}: malformed JSON: {error.msg}")
-            continue
-        entry_errors = validate(value)
-        if entry_errors:
-            errors.extend(f"line {line_number}: {error}" for error in entry_errors)
-            continue
-        entries.append(value)
-    errors.extend(validate_store(entries))
-    return entries, errors
+            rows.append((line_number, parse_json(raw_line.decode("utf-8"))))
+        except (ValueError, RecursionError) as error:
+            errors.append(f"line {line_number}: malformed JSON: {error}")
+    entries, store_errors = _validate_rows(rows)
+    return entries, errors + store_errors
+
+
+def read_jsonl(path: Path) -> tuple[list[dict[str, Any]], list[str]]:
+    # Split only on physical lines. Unicode line separators are valid string data.
+    try:
+        with path.open("rb") as stream:
+            return _read_lines(stream)
+    except OSError as error:
+        return [], [f"cannot read ledger: {error}"]
+
+
+def regression_errors(base: dict[str, Any]) -> list[str]:
+    """Exercise the real decoder, record checks and graph without writing a ledger."""
+    failed = []
+    plain = {k: v for k, v in base.items() if k not in ("recurrence_risk", "failure_chain")}
+    for key, value in (("recurrence_risk", None), ("failure_chain", None),
+                       ("session", None), ("synthetic", None), ("recurrence_risk", 1),
+                       ("type", []), ("durability", {}), ("supersedes", None),
+                       ("supersedes", [[]]), ("failure_chain", [])):
+        malformed = {**plain, key: value}
+        if not validate(malformed) or not validate_store([malformed]):
+            failed.append(f"accepted {key}={value!r}")
+    if validate(plain) or validate({**plain, "recurrence_risk": False}):
+        failed.append("optional correction fields cannot be omitted")
+
+    # Every last occurrence is valid. Ordinary json.loads would silently
+    # discard the first occurrence and accept these conflicting records.
+    raw = json.dumps(base, separators=(",", ":"))
+    for duplicate in (
+        '{"durability":"session-only",' + raw[1:],
+        r'{"supe\u0072sedes":["missing-20260722-001"],' + raw[1:],
+        raw.replace('"failure_chain":{', r'"failure_chain":{"li\u006eks":[],'),
+    ):
+        accepted, errors = _read_lines([duplicate.encode()])
+        if accepted or not any("duplicate key" in error for error in errors):
+            failed.append("duplicate key was not reported")
+    line = json.dumps({**plain, "statement": "before\u2028after"}, ensure_ascii=False).encode()
+    accepted, errors = _read_lines([b"\xff", line, line])
+    if len(accepted) != 2 or not any(e.startswith("line 3: duplicate id") for e in errors):
+        failed.append("lost original source line numbers")
+    if not any(e.startswith("line 1: malformed JSON") for e in errors):
+        failed.append("invalid UTF-8 was not reported")
+
+    left = {**plain, "id": "a-20260722-001", "supersedes": [base["id"]]}
+    right = {**left, "id": "b-20260722-001"}
+    merged = {**plain, "id": "c-20260722-001", "supersedes": [left["id"], right["id"]]}
+    if validate_store([base, left, right, merged]):
+        failed.append("valid merged history rejected")
+    for reason, rows in (
+        ("root must be an object", [[]]),
+        ("session-only", [{**plain, "durability": "session-only"}]),
+        ("dangling", [left]),
+        ("one head", [base, left, right]),
+        ("cycle", [{**plain, "supersedes": [left["id"]]}, left]),
+    ):
+        if not any(reason in error for error in validate_store(rows)):
+            failed.append(f"store did not flag {reason}")
+    return failed
 
 
 def check_examples() -> int:
     failures = 0
+    base = None
     for path in sorted(ROOT.glob("example-*.json")):
-        errors = validate(json.loads(path.read_text(encoding="utf-8")))
+        try:
+            entry = parse_json(path.read_text(encoding="utf-8"))
+            errors = validate(entry)
+            if not errors and path.name == "example-correction-with-chain.json":
+                base = entry
+        except (OSError, ValueError, RecursionError) as error:
+            errors = [str(error)]
         print(
             f"[{'PASS' if not errors else 'FAIL'}] {path.name}: "
             f"{'; '.join(errors) if errors else 'valid'}"
         )
         failures += bool(errors)
 
-    base = json.loads((ROOT / "example-correction-with-chain.json").read_text(encoding="utf-8"))
+    if base is None or "failure_chain" not in base:
+        print("[FAIL] valid correction example with failure_chain required for regression checks")
+        return failures + 1
     planted = {
         "recurrent correction without chain": {
             key: value for key, value in base.items() if key != "failure_chain"
@@ -262,7 +344,11 @@ def check_examples() -> int:
             f"{'; '.join(errors) if errors else 'unexpectedly valid'}"
         )
         failures += not passed
-    return failures
+    regressions = regression_errors(base)
+    print(f"[{'FAIL' if regressions else 'PASS'}] JSON, record and store regression checks")
+    for failure in regressions:
+        print(f"  - {failure}")
+    return failures + len(regressions)
 
 
 def check_ledger(path: Path) -> int:

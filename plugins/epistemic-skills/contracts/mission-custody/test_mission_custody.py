@@ -46,7 +46,7 @@ def test_constants() -> None:
     check("verdicts", VERDICTS == {"PASS", "FAIL", "INCONCLUSIVE"})
     check("record-kinds", RECORD_KINDS == {
         "mission-manifest@1", "checkpoint@1", "receipt@1",
-        "acceptance-verdict@1", "continuity-report@1"})
+        "acceptance-verdict@1", "continuity-report@1", "resume-check@1", "chain-audit@1"})
 
 
 def test_manifest_valid_example() -> None:

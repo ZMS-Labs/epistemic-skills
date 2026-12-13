@@ -1,4 +1,4 @@
-> **Applies to:** epistemic-skills v7.3.0.
+> **Applies to:** epistemic-skills v8.0.0.
 
 # Different questions need different methods
 
@@ -35,7 +35,7 @@ Perspective can use one lens or several. Gauntlet adds more: every review looks 
 
 Decision Ledger keeps the reasoning behind an important decision where a later session can find it and recheck it. If a decision record, issue or plan already holds that reasoning, it reuses that record instead of starting a new one.
 
-Manifest is heavier, and it is used only when you opt in. It keeps a formal mission record, with a receipt for each file change made through it, and someone other than the agent that did the work must accept the mission before it closes.
+Manifest applies when you request custody or the work requires it under existing authority. It keeps a formal mission record and a receipt for each file change made through it. Someone other than the agent that did the work must accept the mission before it closes. Using a second agent alone creates no such requirement.
 
 Write Goal writes down what counts as done. It turns that into a goal or loop in your agent's app only if you allow it.
 

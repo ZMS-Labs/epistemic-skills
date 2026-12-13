@@ -1,6 +1,6 @@
 ---
 name: resolve
-description: 'Use when a live question or material decision must be settled by evidence rather than assertion, and the choice of instrument matters: a bounded formal/correctness/complexity question, when a proposed design needs correctness confirmation or reversal, or a >=2-option design fork governed by theory (derivation); a premise resting on "the research says…", an imminent scholarly-connector call, or a citation-verification request (literature); or a question cheaper to answer by building a disposable probe than by more argument, derivation, or reading (probe). Do NOT fire when the routine bounded check already answers it, when the decision is pure preference with no measurable property, or to decorate a decision already made.'
+description: Use before scholarly calls or for citation checks, literature, proofs or empirical probes. Skip direct lookups, pure preferences and post hoc justification.
 metadata:
   event-kinds: [evidence-claim, formal-prediction, probe-episode]
   eligible-when: [independently-resolvable-verdict, preregistered-prediction]
@@ -9,62 +9,62 @@ metadata:
   sentinel-fixture: resolve-instrument-misfire.json
 ---
 
-# resolve — settle the question with the cheapest sufficient instrument
+# resolve — which evidence would settle this question?
 
-A live question deserves an instrument, not an opinion. This skill owns one
-decision — **which instrument settles this question at the lowest sufficient
-cost** — and then hands the work to that instrument's full method. It never
-renders the downstream verdict itself.
+Start with the exact claim and the decision it affects. What observation,
+counterexample or missing assumption would change the answer? Reuse current
+evidence that covers it. Leave pure preference to the decision owner. If
+asked to justify a predetermined answer, preserve contrary evidence.
 
-## Instrument selection (the only routing this core does)
+## When a direct check is enough
 
-Select by the question, reusable evidence, required assurance and expected
-cost. The following list is a menu, not a fixed cost ranking:
+Read the artifact that can answer the question. For several accounts, check
+what each actually observed, when and from which source. Trace agreement
+as well as disagreement. Two reports copied from one draft share an origin.
 
-1. **Can reading settle it?** Ordinary reading of the artifact is the routine
-   path, not this skill. (recon owns territory-mapping; a factual lookup is
-   nobody's trigger.)
-2. **Is it theory-governed?** A correctness, complexity, consistency, or
-   measurable-property question with named theory behind it →
-   **derivation** — read and follow [`derivation/METHOD.md`](derivation/METHOD.md)
-   (the applying-formal-rigor method: focused inline tier, or a
-   standard/high-assurance `formal-rigor-record@2` with P1–P9 coverage and
-   its module registry).
-3. **Does it rest on published research?** A scholarly premise, "studies
-   show…", an imminent scholarly-connector call, or citation verification →
-   **literature** — read and follow [`literature/METHOD.md`](literature/METHOD.md)
-   (bounded single-citation verification or broader synthesis as needed,
-   with primary content, reception/notices and honest coverage limits).
-4. **Is building cheaper than arguing?** A disposable build would answer it
-   faster than further derivation, literature, or debate → **probe** — read
-   and follow [`probe/METHOD.md`](probe/METHOD.md) (the throwaway-prototyping
-   method: pre-registered question, disposal declared at birth,
-   capture-then-delete or read-only evidence archive, never silently promote).
+For example, read the manifest for the declared version. For a claim that
+a fix shipped, inspect the relevant file in the exact distributed build.
+Two builds can share a version but contain different files. Two different
+archives can also contain identical copies of one file. If the target is
+missing, report the narrower result. Checking a file cannot establish
+whether a running host used it.
 
-Two instruments can fire in sequence (a derivation names an empirical
-premise → literature qualifies it → the derivation closes; a probe answers
-what neither could). Each instrument keeps its own boundary, artifact, and
-handoff exactly as its METHOD.md defines.
+Stop there if the question is settled. Use Recon when a plan depends on
+mapping unfamiliar territory. Use Did It Land for an unresolved question
+about the effect at a consumer. Neither needs to repeat a suitable check.
 
-## Return to the question owner
+## Select the least costly sufficient method
 
-Visibly acknowledge the instrument actually used and return the supported
-answer, counterexample or unresolved limit. Reuse adequate prior evidence;
-combine instruments only when another proof obligation remains. Resume the
-original authorized task, holding only claims or actions dependent on missing
-evidence or authority. A stub probe cannot prove production behavior, and a
-deposited paper cannot by itself establish a scientific claim.
+Choose by the remaining claim and the assurance needed. Read just the
+applicable method. Before observing a result, state the condition that
+would settle the question and follow that method's evidence requirements.
 
-## Shared invariants (all instruments)
+- **Derivation.** For correctness, complexity or a universal claim,
+  identify the assumptions, proof obligation and possible counterexample.
+  Follow [derivation](derivation/METHOD.md) for a focused argument or a
+  standard or high-assurance `formal-rigor-record@2` with P1–P9 coverage.
+  A few successful runs cannot establish a guarantee.
+- **Literature.** For a scholarly premise, verification of a citation or
+  before any scholarly connector call, follow [literature](literature/METHOD.md).
+  Keep a metadata lookup bounded. For a claim, inspect the primary result,
+  relevant corrections, notices and reception. Check whether different
+  papers share the same study before counting independent support.
+- **Probe.** When an empirical question is cheaper to settle by building
+  a disposable test, follow [probe](probe/METHOD.md). Specify the question,
+  expected observation and disposal plan before building. Retain the
+  evidence and dispose of or archive the probe as agreed. A prototype
+  neither proves production behavior nor licenses deploying it.
 
-- **The instrument produces evidence; the decision consumes it.** No
-  instrument renders the downstream verdict — a matrix is not a GO, a
-  derivation is not an approval, a probe answer is not a merged feature.
-- **Cheapest sufficient wins.** Escalating instruments without a reason is
-  ceremony; a probe that answers in an hour beats a derivation that argues
-  for a day — and vice versa when theory already settles it.
-- **Preregistration before result**, in every instrument's own form
-  (prediction before test; matrix before verdict; question before build).
+A counterexample can settle a universal claim. If a derivation depends on
+a disputed empirical premise, check that premise and return to the argument.
+Combine methods only while a material question remains.
+
+## Return to the task
+
+Briefly name the method used, the supported conclusion and its limits.
+Preserve the evidence and any unresolved conflict. If the premise fails,
+correct or withhold only the affected claim. Continue the remaining
+authorized work. The decision owner retains any approval or verdict.
 
 ## Historical note
 
@@ -76,14 +76,14 @@ evals, and committed epoch results intact in each instrument's subtree
 
 ## Evidence emission
 
-Only when authorized evaluation or an existing task evidence contract calls for it,
-append one line to `runs/ledger.jsonl` under this skill:
+Log usage only if an authorized evaluation or task contract requests it.
+Append one private line to this skill's `runs/ledger.jsonl`.
+Usage alone cannot prove task success.
 
 ```json
-{"schema":"skill-run@1","ts":"<iso8601>","skill":"<this-skill>","decision":"fired|declined","discipline_engaged":"<name-or-null>","action_changed":true|false}
+{"schema":"skill-run@1","ts":"2026-08-07T00:00:00Z","skill":"resolve","decision":"fired","discipline_engaged":"probe","action_changed":true,"example":true}
 ```
 
-Ordinary engagements require no separate run ledger. This optional telemetry
-records engagement, not successful application or task benefit. It is not an
-external calibration call or a `decision-ledger` entry. Schema:
-`plugins/epistemic-skills/contracts/skill-run-ledger.schema.json`.
+For live data, omit `example`. Record the actual time, method and whether
+the next action changed. For `declined`, set `discipline_engaged` to `null`.
+Report any write failure and continue independent work.
