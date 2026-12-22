@@ -20,8 +20,10 @@ on:
   push:
     branches: [main]
   schedule:
-    # Hourly would be noise; daily catches a web edit within a day.
-    - cron: "17 6 * * *"
+    # Weekly sweep (consolidation wave 1, D132): committed parity is enforced
+    # at PR time by the snapshot job; this schedule only catches edits made
+    # directly on the live wiki.
+    - cron: "17 6 * * 1"
   workflow_dispatch:
 
 # Pull requests group by ref and supersede each other. Every NON-pull-request run
