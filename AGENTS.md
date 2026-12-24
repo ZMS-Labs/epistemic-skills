@@ -144,3 +144,17 @@ visible, never silent; work persisted in durable records.
 - **TRANSPARENCY-2** -- Persist emergent normative content to its authoritative sink — never leave it only in chat. Two distinct triggers, both binding: (a) an emergent decision, rule, or process change; (b) a Sovereign correction or taught lesson (the self-correction feedback loop — a caught mistake becomes a durable guard). Verbal acknowledgement is not persistence.
 - **TRANSPARENCY-3** -- No identified work and no work-batch closes without its durable artifacts. Two distinct triggers: (a) on identifying any bug/idea/follow-up, capture it immediately as a tracked artifact — never defer to memory or a verbal note; (b) on closing a work batch, complete its artifact checklist (decisions recorded, follow-ups captured, docs written).
 <!-- /ZMS-SPINE -->
+
+## Agent skills
+
+### Issue tracker
+
+Issues for this repo live in GitHub Issues. See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+Triage labels use the canonical five-role vocabulary (needs-triage, needs-info, ready-for-agent, ready-for-human, wontfix). See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Single-context. See `docs/agents/domain.md`.
